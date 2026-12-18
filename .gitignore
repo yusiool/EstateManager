@@ -24,3 +24,6 @@ uploads/*
 
 # 本地协作工具产物
 .Nexus/
+
+node_modules/
+.pytest_cache/
