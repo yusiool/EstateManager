@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>维修代表子系统</title>
+    <style>
+        * {margin:0;padding:0;font-family:微软雅黑;box-sizing:border-box;}
+        body {background:#f0f2f5;min-height:100vh;}
+        .top-bar {
+            background:#0066cc;color:#fff;padding:12px 24px;
+            display:flex;justify-content:space-between;align-items:center;
+            box-shadow:0 2px 8px rgba(0,0,0,0.1);
+        }
+        .top-bar h1 {font-size:20px;letter-spacing:2px;}
+        .top-bar .btn-logout {
+            background:rgba(255,255,255,0.2);color:#fff;border:none;
+            padding:8px 20px;border-radius:6px;cursor:pointer;font-size:14px;
+        }
+        .top-bar .btn-logout:hover {background:rgba(255,255,255,0.35);}
+        .wrap {width:90%;max-width:1100px;margin:24px auto;}
+        .box {
+            background:#fff;margin:16px 0;padding:20px 24px;
+            border-radius:10px;box-shadow:0 1px 4px rgba(0,0,0,0.06);
+        }
+        .box h3 {margin-bottom:16px;color:#333;padding-bottom:10px;border-bottom:1px solid #eee;}
+        button {padding:8px 16px;cursor:pointer;margin-right:10px;border:none;border-radius:4px;font-size:14px;}
+        .btn-primary {background:#0066cc;color:#fff;}
+        .btn-primary:hover {background:#0052a3;}
+        .btn-red {background:#e74c3c;color:#fff;}
+        .btn-red:hover {background:#c0392b;}
+        .btn-gray {background:#999;color:#fff;}
+        .btn-refresh {background:#27ae60;color:#fff;padding:6px 14px;font-size:13px;}
+        .form-row {margin:12px 0;display:flex;align-items:center;gap:8px;}
+        .form-row label {width:130px;text-align:right;color:#555;flex-shrink:0;}
+        .form-row input,.form-row select {
+            flex:1;padding:9px 12px;border:1px solid #ddd;border-radius:6px;
+            font-size:14px;max-width:360px;
+        }
+        .form-row input:focus,.form-row select:focus {outline:none;border-color:#0066cc;}
+        select {cursor:pointer;background:#fff;}
+
+        /* 工单表格 */
+        table {border-collapse:collapse;width:100%;margin-top:12px;}
+        th,td {border:1px solid #e0e0e0;padding:10px 12px;text-align:center;font-size:13px;}
+        th {background:#f5f7fa;color:#555;font-weight:600;}
+        tr:hover {background:#f9fbff;}
+        .status-0 {color:#e65100;font-weight:bold;}
+        .status-1 {color:#1565c0;font-weight:bold;}
+        .status-2 {color:#2e7d32;font-weight:bold;}
+        .status-3 {color:#f9a825;font-weight:bold;}
+        .btn-assign {
+            background:#0066cc;color:#fff;padding:4px 12px;font-size:12px;
+            border:none;border-radius:4px;cursor:pointer;
+        }
+        .btn-assign:hover {background:#0052a3;}
+        .assigned-tag {color:#2e7d32;font-size:12px;}
+    </style>
+</head>
+<body>
+<div id="app">
+    <div class="top-bar">
+        <h1>🔧 维修代表后台</h1>
+        <button class="btn-logout" @click="logout">退出登录</button>
+    </div>
+
+    <div class="wrap">
+        <!-- 待委派工单列表 -->
+        <div class="box">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                <h3 style="margin:0;padding:0;border:none;">待委派工单</h3>
+                <div style="display:flex;gap:8px;">
+                    <button class="btn-refresh" @click="fetchOrders">刷新列表</button>
+                    <button class="toggle-btn" @click="showOrdersTable = !showOrdersTable" style="background:#eee;color:#333;font-size:13px;padding:6px 14px;border:none;border-radius:4px;cursor:pointer;">
+                        {{ showOrdersTable ? '收起 ▲' : '展开 ▼' }}
+                    </button>
+                </div>
+            </div>
+            <table v-show="showOrdersTable">
+                <thead>
+                    <tr>
+                        <th>工单ID</th>
+                        <th>设备</th>
+                        <th>描述</th>
+                        <th>业主</th>
+                        <th>联系电话</th>
+                        <th>状态</th>
+                        <th>维修人员</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="o in orderList" :key="o.repair_id">
+                        <td>{{ o.repair_id }}</td>
+                        <td>{{ o.device_name }}</td>
+                        <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ o.description || '-' }}</td>
+                        <td>{{ o.owner_name || '-' }}</td>
+                        <td>{{ o.owner_phone || '-' }}</td>
+                        <td :class="'status-' + o.repair_status">{{ statusText[o.repair_status] }}</td>
+                        <td>
+                            <span v-if="o.repairman" class="assigned-tag">✅ {{ o.repairman }}</span>
+                            <span v-else style="color:#999;font-size:12px;">未委派</span>
+                        </td>
+                        <td>
+                            <button v-if="o.repair_status === 0 || o.repair_status === 3"
+                                    class="btn-assign" @click="openAssign(o)">
+                                {{ o.repairman ? '重新委派' : '委派' }}
+                            </button>
+                            <button v-if="o.repairman && (o.repair_status === 0 || o.repair_status === 3)"
+                                    style="background:#e74c3c;color:#fff;padding:4px 12px;font-size:12px;border:none;border-radius:4px;cursor:pointer;margin-left:6px;"
+                                    @click="cancelAssign(o)">
+                                取消委派
+                            </button>
+                            <span v-if="o.repair_status === 1 || o.repair_status === 2"
+                                  style="color:#999;font-size:12px;">{{ statusText[o.repair_status] }}</span>
+                        </td>
+                    </tr>
+                    <tr v-if="orderList.length === 0">
+                        <td colspan="8" style="color:#999;padding:30px;">暂无工单</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 委派弹窗 -->
+        <div v-if="showAssign" style="position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;z-index:1000;" @click.self="showAssign=false">
+            <div style="background:#fff;padding:28px 32px;border-radius:12px;width:420px;box-shadow:0 4px 20px rgba(0,0,0,0.15);">
+                <h3 style="margin-bottom:20px;color:#333;">委派维修人员</h3>
+                <div class="form-row">
+                    <label>工单ID：</label>
+                    <input :value="assignTarget.repair_id" disabled>
+                </div>
+                <div class="form-row">
+                    <label>设备：</label>
+                    <input :value="assignTarget.device_name" disabled>
+                </div>
+                <div class="form-row">
+                    <label>维修人员：</label>
+                    <select v-model="assignForm.repairMan">
+                        <option value="">请选择维修人员</option>
+                        <option v-for="w in workerList" :key="w.staff_id" :value="w.staff_name">
+                            {{ w.staff_name }} ({{ w.staff_id }})
+                        </option>
+                    </select>
+                </div>
+                <div style="margin-top:20px;display:flex;gap:10px;">
+                    <button class="btn-primary" style="flex:1;padding:10px;" @click="doAssign">确认委派</button>
+                    <button class="btn-gray" style="flex:1;padding:10px;" @click="showAssign=false">取消</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 清除工单 -->
+        <div class="box">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                <h3 style="margin:0;padding:0;border:none;">清除已完成业务</h3>
+                <div style="display:flex;gap:8px;align-items:center;">
+                    <span style="color:#888;font-size:13px;">仅当业主满意、无举报、费用已结清时才可清除</span>
+                    <button class="btn-refresh" @click="fetchOrders">刷新列表</button>
+                    <button class="toggle-btn" @click="showClearTable = !showClearTable" style="background:#eee;color:#333;font-size:13px;padding:6px 14px;border:none;border-radius:4px;cursor:pointer;">
+                        {{ showClearTable ? '收起 ▲' : '展开 ▼' }}
+                    </button>
+                </div>
+            </div>
+            <table v-show="showClearTable">
+                <thead>
+                    <tr>
+                        <th>工单ID</th>
+                        <th>房屋</th>
+                        <th>设备</th>
+                        <th>费用</th>
+                        <th>满意度</th>
+                        <th>举报</th>
+                        <th>状态</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="item in clearableOrders" :key="item.repair_id">
+                        <td>{{ item.repair_id }}</td>
+                        <td>{{ item.house_id }}</td>
+                        <td>{{ item.device_name }}</td>
+                        <td>{{ item.cost > 0 ? '¥' + item.cost.toFixed(2) : '未填' }}</td>
+                        <td :style="{color: item.owner_satisfaction === 1 ? '#27ae60' : '#e74c3c'}">
+                            {{ item.owner_satisfaction === 1 ? '满意' : '未评价' }}
+                        </td>
+                        <td :style="{color: item.complaint_status ? '#e74c3c' : '#27ae60'}">
+                            {{ item.complaint_status ? '有举报' : '无' }}
+                        </td>
+                        <td>{{ statusText[item.repair_status] }}</td>
+                        <td>
+                            <button class="btn-red" @click="clearRepair(item.repair_id)">清除</button>
+                        </td>
+                    </tr>
+                    <tr v-if="clearableOrders.length === 0">
+                        <td colspan="8" style="color:#999">暂无可清除的工单</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.prod.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+<script>
+const { createApp, ref, reactive, onMounted } = Vue;
+const base = 'http://127.0.0.1:5000/api/repair';
+
+createApp({
+    setup() {
+        const orderList = ref([]);
+        const workerList = ref([]);
+        const showAssign = ref(false);
+        const assignTarget = ref({});
+        const assignForm = reactive({ repairMan: '' });
+        const statusText = { 0: '待派单', 1: '维修中', 2: '已完成', 3: '返修中' };
+
+        // 可清除的工单：状态为已完成
+        const clearableOrders = ref([]);
+        const showOrdersTable = ref(true);
+        const showClearTable = ref(true);
+
+        async function fetchOrders() {
+            try {
+                const res = await axios.get(base + '/list');
+                const all = res.data.data || [];
+                orderList.value = all;
+                // 可清除的工单：状态为已完成(2)
+                clearableOrders.value = all.filter(o => o.repair_status === 2);
+            } catch (e) {
+                alert('加载工单失败');
+            }
+        }
+
+        async function fetchWorkers() {
+            try {
+                const res = await axios.get(base + '/workers');
+                workerList.value = res.data.data || [];
+            } catch (e) {
+                console.error('加载维修人员失败', e);
+            }
+        }
+
+        function openAssign(order) {
+            assignTarget.value = order;
+            assignForm.repairMan = order.repairman || '';
+            showAssign.value = true;
+        }
+
+        async function doAssign() {
+            if (!assignForm.repairMan) {
+                alert('请选择维修人员');
+                return;
+            }
+            if (!confirm('确认将工单 ' + assignTarget.value.repair_id + ' 委派给 ' + assignForm.repairMan + ' ？')) return;
+            try {
+                const res = await axios.put(base + '/assignMan', {
+                    repairId: assignTarget.value.repair_id,
+                    repairMan: assignForm.repairMan
+                });
+                alert(res.data.msg);
+                showAssign.value = false;
+                fetchOrders();
+            } catch (e) {
+                alert('委派失败：' + (e.response?.data?.msg || '未知错误'));
+            }
+        }
+
+        async function cancelAssign(order) {
+            if (!confirm('确认取消工单 ' + order.repair_id + ' 对 ' + order.repairman + ' 的委派？')) return;
+            try {
+                const res = await axios.put(base + '/cancelAssign', { repairId: order.repair_id });
+                alert(res.data.msg);
+                fetchOrders();
+            } catch (e) {
+                alert('取消失败：' + (e.response?.data?.msg || '未知错误'));
+            }
+        }
+
+        async function clearRepair(rid) {
+            if (!confirm('确认清除工单 ' + rid + '？此操作不可撤销')) return;
+            try {
+                const res = await axios.delete(base + '/clearRepair?repairId=' + rid);
+                alert(res.data.msg);
+                fetchOrders();
+            } catch (e) {
+                alert(e.response?.data?.msg || '清除失败');
+            }
+        }
+
+        function logout() {
+            window.location.href = 'login.html';
+        }
+
+        onMounted(() => {
+            fetchOrders();
+            fetchWorkers();
+        });
+
+        return {
+            orderList, workerList, clearableOrders, statusText,
+            showAssign, assignTarget, assignForm,
+            showOrdersTable, showClearTable,
+            fetchOrders, openAssign, doAssign, cancelAssign, clearRepair, logout
+        };
+    }
+}).mount('#app');
+</script>
+</body>
+</html>

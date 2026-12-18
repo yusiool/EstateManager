@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+ENV/
+
+# 本地环境变量（请勿提交数据库凭据）
+.env
+.env.*
+!.env.example
+
+# 编辑器与 IDE
+.vscode/
+.idea/
+*.swp
+
+# 运行时上传的文件
+uploads/*
+!uploads/.gitkeep
+*.log
+
+# 本地协作工具产物
+.Nexus/

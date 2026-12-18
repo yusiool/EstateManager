@@ -1,0 +1,1170 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>业主子系统</title>
+<style>
+* {margin:0;padding:0;font-family:微软雅黑;}
+.wrap {width:90%;margin:30px auto;}
+h2 {color:#0066cc;margin-bottom:20px;}
+.box {margin:20px 0;padding:15px;border:1px #ddd solid;border-radius:8px;}
+.box h3 {margin-bottom:12px;color:#333;}
+input, select {margin:8px 0;padding:8px;border:1px solid #ddd;border-radius:4px;font-size:14px;}
+input:focus, select:focus {outline:none;border-color:#0066cc;}
+button {padding:8px 16px;cursor:pointer;margin-right:8px;border:none;border-radius:4px;font-size:14px;}
+table {border-collapse:collapse;width:100%;margin:10px 0;}
+th,td {border:1px #ccc solid;padding:8px;text-align:center;}
+th {background:#f5f7fa;}
+.btn-primary {background:#0066cc;color:#fff;}
+.btn-primary:hover {background:#0052a3;}
+.btn-green {background:#27ae60;color:#fff;}
+.btn-red {background:#e74c3c;color:#fff;}
+.btn-gray {background:#999;color:#fff;}
+.btn-orange {background:#e67e22;color:#fff;}
+.btn-orange:hover {background:#d35400;}
+.toggle-btn {background:#eee;color:#333;font-size:13px;padding:5px 12px;}
+.form-row {margin:10px 0;display:flex;align-items:center;gap:8px;}
+.form-row label {width:80px;text-align:right;color:#555;}
+.info-text {color:#333;line-height:2;}
+.form-row input, .form-row select {width:260px;}
+.two-col {display:flex;gap:20px;align-items:flex-start;}
+.two-col > .box {flex:1;}
+.modal-overlay {position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;z-index:1000;}
+.modal-box {background:#fff;border-radius:12px;padding:28px 32px;width:440px;box-shadow:0 4px 20px rgba(0,0,0,0.15);}
+.modal-box h3 {margin-bottom:16px;color:#333;}
+.modal-box .form-row label {width:100px;}
+.modal-box .form-row input, .modal-box .form-row select {width:100%;}
+.house-selector {margin:8px 0;}
+.house-selector select {width:100%;max-width:500px;}
+</style>
+</head>
+
+<body>
+<div id="app">
+<div class="wrap">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+        <h2>业主个人中心</h2>
+        <button class="btn-gray" @click="logout">退出登录</button>
+    </div>
+
+    <!-- 个人信息 -->
+    <div class="box">
+        <h3>我的个人信息</h3>
+        <button class="btn-primary" @click="getOwnerInfo" style="margin-bottom:10px;">刷新信息</button>
+        <div class="info-text" v-if="ownerInfo">
+            <p>姓名：{{ ownerInfo.name }}</p>
+            <p>电话：{{ ownerInfo.phone }}</p>
+            <div v-if="ownerInfo.houses && ownerInfo.houses.length > 0" class="house-selector">
+                <p style="margin-bottom:6px;">我的房屋（下拉选择查看）：</p>
+                <select v-model="selectedHouseIdx" style="padding:6px 10px;font-size:14px;">
+                    <option v-for="(h, idx) in ownerInfo.houses" :key="h.house_id" :value="idx">
+                        {{ h.house_no }}　—　面积 {{ h.area }}㎡
+                    </option>
+                </select>
+                <div v-if="currentHouse" style="margin-top:10px;padding:10px 14px;background:#f0f7ff;border-radius:6px;border:1px solid #b8d4f0;">
+                    <p>当前选中：<b style="color:#0066cc;">{{ currentHouse.house_no }}</b></p>
+                    <p>面积：<b>{{ currentHouse.area }}㎡</b>　｜　房屋ID：<b>{{ currentHouse.house_id }}</b></p>
+                </div>
+            </div>
+            <p v-else style="color:#999;">暂无绑定房屋</p>
+        </div>
+        <p v-else style="color:#999">加载中...</p>
+    </div>
+
+    <!-- 报修 + 服务 双栏 -->
+    <div class="two-col">
+        <!-- 报修 -->
+        <div class="box">
+            <h3>提交维修业务</h3>
+            <div class="form-row">
+                <label>房屋ID：</label>
+                <select v-model="repairForm.houseId" style="width:260px;">
+                    <option value="">请选择房屋</option>
+                    <option v-for="h in ownerInfo?.houses || []" :key="h.house_id" :value="h.house_id">
+                        {{ h.house_no }}（{{ h.house_id }}）
+                    </option>
+                </select>
+            </div>
+            <div class="form-row">
+                <label>设备名称：</label>
+                <input v-model="repairForm.deviceName" placeholder="请输入设备名称" style="width:260px;">
+            </div>
+            <div class="form-row">
+                <label>故障描述：</label>
+                <input v-model="repairForm.desc" placeholder="请输入故障描述" style="width:260px;">
+            </div>
+            <div class="form-row">
+                <label>预估费用：</label>
+                <input v-model="repairForm.cost" type="number" min="0" step="0.01" placeholder="可选，单位：元" style="width:260px;">
+            </div>
+            <div class="form-row">
+                <label>预约日期：</label>
+                <input v-model="repairForm.scheduledDate" type="date" style="width:260px;">
+            </div>
+            <div style="margin-top:12px;display:flex;gap:8px;">
+                <button class="btn-primary" @click="addRepair">提交工单</button>
+                <button class="btn-orange" @click="showRepairDetailDialog = true">📋 详细填写</button>
+            </div>
+        </div>
+
+        <!-- 服务 -->
+        <div class="box">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                <h3 style="margin:0;padding:0;border:none;">物业维修服务</h3>
+                <button class="toggle-btn" @click="showService = !showService" style="background:#eee;color:#333;font-size:13px;padding:6px 14px;border:none;border-radius:4px;cursor:pointer;">
+                    {{ showService ? '收起 ▲' : '展开 ▼' }}
+                </button>
+            </div>
+            <table v-show="showService">
+                <thead>
+                    <tr>
+                        <th>服务名称</th>
+                        <th>描述</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="s in serviceList" :key="s.service_id">
+                        <td>{{ s.service_name }}</td>
+                        <td style="text-align:left;font-size:13px;">{{ s.description }}</td>
+                        <td>
+                            <button class="btn-primary" @click="selectService(s.service_name, s.description)">选择</button>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- 工单 -->
+    <div class="box">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <h3 style="margin:0;padding:0;border:none;">我的维修业务</h3>
+            <div style="display:flex;gap:8px;">
+                <button class="btn-primary" @click="getRepairList">刷新工单</button>
+                <button class="toggle-btn" @click="showRepair = !showRepair" style="background:#eee;color:#333;font-size:13px;padding:6px 14px;border:none;border-radius:4px;cursor:pointer;">
+                    {{ showRepair ? '收起 ▲' : '展开 ▼' }}
+                </button>
+            </div>
+        </div>
+        <table v-show="showRepair">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>房屋</th>
+                    <th>设备</th>
+                    <th>故障描述</th>
+                    <th>费用</th>
+                    <th>预约日期</th>
+                    <th>提交时间</th>
+                    <th>状态</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr v-for="item in repairList" :key="item.repair_id">
+                    <td>{{ item.repair_id }}</td>
+                    <td>{{ item.house_id }}</td>
+                    <td>{{ item.device_name }}</td>
+                    <td style="text-align:left;font-size:13px;max-width:200px;">{{ item.description || '-' }}</td>
+                    <td>{{ item.cost > 0 ? '¥' + item.cost.toFixed(2) : '-' }}</td>
+                    <td>{{ item.scheduled_date || '-' }}</td>
+                    <td style="font-size:12px;">{{ item.apply_time }}</td>
+                    <td>{{ statusMap[item.repair_status] || '未知' }}</td>
+                    <td>
+                        <button class="btn-green" @click="satisfy(item.repair_id)">满意</button>
+                        <button class="btn-red" @click="complain(item.repair_id)">举报</button>
+                        <button v-if="item.repair_status === 0" @click="delRepair(item.repair_id)">删除</button>
+                    </td>
+                </tr>
+                <tr v-if="repairList.length === 0">
+                    <td colspan="9" style="color:#999">暂无工单</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- 账单 -->
+    <div class="box">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <h3 style="margin:0;padding:0;border:none;">我的账单</h3>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <button class="btn-primary" @click="getBillList">刷新账单</button>
+                <select v-model="billFilterHouse" style="padding:6px 10px;border:1px solid #ddd;border-radius:4px;font-size:14px;min-width:180px;">
+                    <option value="">全部房屋</option>
+                    <option v-for="h in ownerInfo?.houses || []" :key="h.house_id" :value="h.house_id">
+                        {{ h.house_no }}
+                    </option>
+                </select>
+                <span style="color:#888;font-size:13px;">共 {{ filteredBillList.length }} 条</span>
+                <button @click="showBill = !showBill" style="background:#eee;color:#333;font-size:13px;padding:6px 14px;border:none;border-radius:4px;cursor:pointer;">
+                    {{ showBill ? '收起 ▲' : '展开 ▼' }}
+                </button>
+            </div>
+        </div>
+
+        <!-- 钱包余额栏 -->
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;padding:12px 16px;margin-bottom:12px;background:#f0f7ff;border:1px solid #b8d4f0;border-radius:6px;">
+            <div style="display:flex;align-items:center;gap:4px;">
+                <span style="font-size:14px;color:#555;">💰 钱包余额</span>
+                <span style="font-size:22px;font-weight:700;font-family:monospace;line-height:28px;margin-left:8px;"
+                      :style="{ color: walletBalance > 0 ? '#27ae60' : '#999' }">
+                    ¥{{ walletBalance.toFixed(2) }}
+                </span>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;">
+                <button class="btn-primary" style="padding:6px 16px;font-size:13px;" @click="walletRechargeDialogVisible = true; rechargeAmount = null; rechargeAmountError = '';">充值</button>
+                <button style="background:#eee;color:#333;font-size:13px;padding:6px 14px;border:none;border-radius:4px;cursor:pointer;transition:all 0.15s;"
+                        @click="showWalletRecords = !showWalletRecords">
+                    {{ showWalletRecords ? '记录 ▲' : '记录 ▼' }}
+                </button>
+            </div>
+        </div>
+
+        <!-- 钱包记录面板 -->
+        <div v-if="showWalletRecords" style="margin-bottom:12px;padding:12px;background:#f9fafb;border:1px solid #ddd;border-radius:6px;">
+            <!-- Tab 按钮 -->
+            <div style="display:flex;gap:0;margin-bottom:12px;">
+                <button @click="walletRecordTab = 'payment'"
+                        style="padding:6px 16px;font-size:13px;cursor:pointer;border:1px solid #ddd;"
+                        :style="{ background: walletRecordTab === 'payment' ? '#0066cc' : '#fff', color: walletRecordTab === 'payment' ? '#fff' : '#333', borderRadius: '4px 0 0 4px', borderRight: 'none' }">
+                    缴费记录
+                </button>
+                <button @click="walletRecordTab = 'all'"
+                        style="padding:6px 16px;font-size:13px;cursor:pointer;border:1px solid #ddd;"
+                        :style="{ background: walletRecordTab === 'all' ? '#0066cc' : '#fff', color: walletRecordTab === 'all' ? '#fff' : '#333', borderRadius: '0 4px 4px 0' }">
+                    全部流水
+                </button>
+            </div>
+
+            <!-- 空状态 -->
+            <p v-if="walletTransactions.length === 0" style="color:#999;text-align:center;padding:20px;">暂无记录</p>
+
+            <!-- 缴费记录表格 -->
+            <table v-else-if="walletRecordTab === 'payment'" style="font-size:13px;">
+                <thead>
+                    <tr>
+                        <th style="width:25%;">时间</th>
+                        <th style="width:18%;">缴费金额</th>
+                        <th style="width:18%;">缴费前余额</th>
+                        <th style="width:18%;">缴费后余额</th>
+                        <th style="width:21%;">关联账单</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="tx in walletTransactions.filter(t => t.type === 'payment')" :key="tx.id">
+                        <td style="font-size:12px;">{{ new Date(tx.created_at).toLocaleString() }}</td>
+                        <td style="color:#e74c3c;font-weight:bold;">-¥{{ tx.amount.toFixed(2) }}</td>
+                        <td>¥{{ tx.balance_before.toFixed(2) }}</td>
+                        <td>¥{{ tx.balance_after.toFixed(2) }}</td>
+                        <td>{{ tx.bill_id || '-' }}</td>
+                    </tr>
+                    <tr v-if="walletTransactions.filter(t => t.type === 'payment').length === 0">
+                        <td colspan="5" style="color:#999;">暂无缴费记录</td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <!-- 全部流水表格 -->
+            <table v-else style="font-size:13px;">
+                <thead>
+                    <tr>
+                        <th style="width:25%;">时间</th>
+                        <th style="width:15%;">类型</th>
+                        <th style="width:20%;">金额</th>
+                        <th style="width:20%;">余额变化</th>
+                        <th style="width:20%;">说明</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="tx in walletTransactions" :key="tx.id">
+                        <td style="font-size:12px;">{{ new Date(tx.created_at).toLocaleString() }}</td>
+                        <td>
+                            <span v-if="tx.type === 'recharge'" style="color:#27ae60;font-weight:bold;">充值</span>
+                            <span v-else style="color:#0066cc;font-weight:bold;">缴费</span>
+                        </td>
+                        <td>
+                            <span v-if="tx.type === 'recharge'" style="color:#27ae60;font-weight:bold;">+¥{{ tx.amount.toFixed(2) }}</span>
+                            <span v-else style="color:#e74c3c;font-weight:bold;">-¥{{ tx.amount.toFixed(2) }}</span>
+                        </td>
+                        <td>¥{{ tx.balance_before.toFixed(2) }} → ¥{{ tx.balance_after.toFixed(2) }}</td>
+                        <td>{{ tx.description }}</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <table v-show="showBill">
+            <thead>
+                <tr>
+                    <th>账单ID</th>
+                    <th>房号</th>
+                    <th>月份</th>
+                    <th>水费</th>
+                    <th>电费</th>
+                    <th>物业费</th>
+                    <th>维修费</th>
+                    <th>总费用</th>
+                    <th>截止日期</th>
+                    <th>状态</th>
+                    <th>支付方式</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr v-for="b in filteredBillList" :key="b.bill_id">
+                    <td>{{ b.bill_id }}</td>
+                    <td>{{ b.house_id }}</td>
+                    <td>{{ formatMonth(b.bill_month) }}</td>
+                    <td>
+                        {{ b.water_fee.toFixed(2) }}
+                        <span v-if="b.has_water_abnormal" style="color:#e74c3c;cursor:help;" title="该月水费异常">⚠️</span>
+                    </td>
+                    <td>
+                        {{ b.elec_fee.toFixed(2) }}
+                        <span v-if="b.has_elec_abnormal" style="color:#e67e22;cursor:help;" title="该月电费异常">⚠️</span>
+                    </td>
+                    <td>{{ b.property_fee.toFixed(2) }}</td>
+                    <td>{{ b.repair_fee.toFixed(2) }}</td>
+                    <td style="font-weight:bold;color:#0066cc;">{{ b.total_fee.toFixed(2) }}</td>
+                    <td>{{ b.due_date }}</td>
+                    <td>{{ payStatusMap[String(b.pay_status)] || '未知' }}</td>
+                    <td>{{ payMethodLabel(b.pay_method) }}</td>
+                    <td>
+                        <button v-if="String(b.pay_status) === '0' || String(b.pay_status) === '1'" class="btn-primary" @click="showPayDialog(b)">缴费</button>
+                        <span v-else style="color:#27ae60">已支付</span>
+                        <button class="btn-orange" @click="showDisputeDialog(b)" style="margin-left:4px;">有疑惑</button>
+                    </td>
+                </tr>
+                <tr v-if="filteredBillList.length === 0">
+                    <td colspan="12" style="color:#999">暂无账单</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- 异常用水用电查询 -->
+    <div class="box">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <h3 style="margin:0;padding:0;border:none;">⚠️ 异常用水用电查询</h3>
+            <button @click="showAbnormal = !showAbnormal" style="background:#eee;color:#333;font-size:13px;padding:6px 14px;border:none;border-radius:4px;cursor:pointer;">
+                {{ showAbnormal ? '收起 ▲' : '展开 ▼' }}
+            </button>
+        </div>
+        <div v-show="showAbnormal">
+            <!-- 查询条件 -->
+            <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:16px;padding:12px;background:#f9fafb;border-radius:6px;">
+                <div class="form-row" style="margin:0;">
+                    <label style="width:auto;font-size:13px;">房屋：</label>
+                    <select v-model="abnormalForm.houseId" style="padding:6px 10px;border:1px solid #ddd;border-radius:4px;font-size:14px;min-width:160px;">
+                        <option value="">全部房屋</option>
+                        <option v-for="h in ownerInfo?.houses || []" :key="h.house_id" :value="h.house_id">
+                            {{ h.house_no }}
+                        </option>
+                    </select>
+                </div>
+                <div class="form-row" style="margin:0;">
+                    <label style="width:auto;font-size:13px;">月份：</label>
+                    <input type="text" v-model="abnormalForm.month" placeholder="如 202606" maxlength="6" style="padding:6px 10px;border:1px solid #ddd;border-radius:4px;font-size:14px;width:120px;">
+                </div>
+                <div class="form-row" style="margin:0;">
+                    <label style="width:auto;font-size:13px;">类型：</label>
+                    <select v-model="abnormalForm.type" style="padding:6px 10px;border:1px solid #ddd;border-radius:4px;font-size:14px;min-width:130px;">
+                        <option value="">全部类型</option>
+                        <option value="water">水费异常</option>
+                        <option value="elec">电费异常</option>
+                    </select>
+                </div>
+                <button class="btn-primary" @click="queryAbnormalUsage" style="padding:6px 18px;">查询</button>
+                <button class="btn-gray" @click="resetAbnormalQuery" style="padding:6px 18px;">重置</button>
+            </div>
+
+            <!-- 加载中 -->
+            <p v-if="abnormalLoading" style="color:#999;text-align:center;padding:20px;">查询中...</p>
+
+            <!-- 错误信息 -->
+            <p v-else-if="abnormalError" style="color:#e74c3c;text-align:center;padding:20px;">{{ abnormalError }}</p>
+
+            <!-- 初始未查询 -->
+            <p v-else-if="!hasQueried" style="color:#aaa;text-align:center;padding:20px;">请选择条件后点击"查询"</p>
+
+            <!-- 无结果 -->
+            <p v-else-if="abnormalList.length === 0" style="color:#999;text-align:center;padding:20px;">暂无异常记录</p>
+
+            <!-- 结果表格 -->
+            <table v-else style="margin-top:8px;">
+                <thead>
+                    <tr>
+                        <th>房屋</th>
+                        <th>月份</th>
+                        <th>异常类型</th>
+                        <th>用量</th>
+                        <th>表值读数</th>
+                        <th>费用</th>
+                        <th>处理状态</th>
+                        <th>备注</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="item in abnormalList" :key="item.usage_id">
+                        <td>{{ item.house_id }}</td>
+                        <td>{{ formatMonth(item.bill_month) }}</td>
+                        <td>
+                            <span v-if="item.water_status === 1" style="color:#e74c3c;font-weight:bold;">水费异常</span>
+                            <span v-if="item.water_status === 1 && item.elec_status === 1" style="margin:0 4px;">/</span>
+                            <span v-if="item.elec_status === 1" style="color:#e67e22;font-weight:bold;">电费异常</span>
+                        </td>
+                        <td>
+                            <span v-if="item.water_status === 1">{{ item.water_usage.toFixed(2) }} 吨</span>
+                            <span v-if="item.elec_status === 1">{{ item.elec_usage.toFixed(2) }} 度</span>
+                        </td>
+                        <td>
+                            <span v-if="item.water_status === 1">{{ item.water_meter.toFixed(2) }} 吨</span>
+                            <span v-if="item.elec_status === 1">{{ item.elec_meter.toFixed(2) }} 度</span>
+                        </td>
+                        <td>
+                            <span v-if="item.water_status === 1" style="color:#e74c3c;">水: ¥{{ item.water_fee.toFixed(2) }}</span>
+                            <span v-if="item.water_status === 1 && item.elec_status === 1" style="margin:0 4px;">|</span>
+                            <span v-if="item.elec_status === 1" style="color:#e67e22;">电: ¥{{ item.elec_fee.toFixed(2) }}</span>
+                        </td>
+                        <td>
+                            <span v-if="item.abnormal_status === 0" style="color:#e74c3c;">未处理</span>
+                            <span v-else-if="item.abnormal_status === 1" style="color:#e67e22;">已联系业主</span>
+                            <span v-else style="color:#27ae60;">已审批通过</span>
+                        </td>
+                        <td style="text-align:left;font-size:13px;max-width:150px;">{{ item.abnormal_note || '-' }}</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- 缴费弹窗 -->
+    <div v-if="payDialogVisible" class="modal-overlay">
+        <div class="modal-box">
+            <h3 style="margin-bottom:16px;color:#333;">确认缴费</h3>
+            <p style="margin-bottom:16px;color:#555;">账单：<strong>{{ payingBill?.bill_id }}</strong></p>
+            
+            <!-- 金额输入 -->
+            <div class="form-row" style="margin:16px 0 8px;">
+                <label for="payAmount" style="width:100px;">缴费金额（¥）</label>
+                <input id="payAmount" type="number" min="1" step="0.01"
+                       v-model.number="payAmount"
+                       :max="maxPayAmount"
+                       placeholder="请输入缴费金额"
+                       @input="validatePayAmount"
+                       style="width:100%;padding:10px 12px;font-size:14px;
+                              border:2px solid #ddd;border-radius:4px;
+                              outline:none;transition:border-color 0.2s;"
+                       :style="{ borderColor: payAmountError ? '#e74c3c' : '#ddd' }">
+            </div>
+
+            <!-- 已缴/待缴信息 -->
+            <div style="margin:0 0 12px 100px;display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:#555;">
+                <span>已缴：<b style="color:#27ae60;">¥{{ payingBill?.paid_amount?.toFixed(2) }}</b></span>
+                <span>待缴：<b style="color:#e74c3c;">¥{{ (payingBill?.total_fee - payingBill?.paid_amount)?.toFixed(2) }}</b></span>
+                <span style="color:#999;">本次可缴：1 ~ {{ maxPayAmount?.toFixed(2) }}</span>
+            </div>
+
+            <!-- 错误提示 -->
+            <div v-if="payAmountError" style="margin:0 0 12px 100px;padding:8px 12px;background:#fff5f5;border:1px solid #fed7d7;border-radius:4px;color:#e74c3c;font-size:13px;">
+                {{ payAmountError }}
+            </div>
+
+            <!-- 支付方式选择 -->
+            <div style="display:flex;flex-direction:column;gap:12px;margin-bottom:24px;">
+                <label v-for="m in payMethods" :key="m.value"
+                       style="display:flex;align-items:center;padding:12px 16px;border:2px solid #eee;border-radius:8px;cursor:pointer;transition:all 0.2s;"
+                       :style="{ borderColor: selectedPayMethod === m.value ? '#0066cc' : '#eee', background: selectedPayMethod === m.value ? '#f0f7ff' : '#fff' }">
+                    <input type="radio" :value="m.value" v-model="selectedPayMethod" style="margin-right:12px;accent-color:#0066cc;">
+                    <span style="font-size:20px;margin-right:8px;">{{ m.icon }}</span>
+                    <span style="font-size:15px;color:#333;">{{ m.label }}</span>
+                </label>
+                <!-- 钱包余额提示 -->
+                <div v-if="selectedPayMethod === 'wallet'" style="padding:8px 16px;background:#f0f7ff;border-radius:4px;font-size:13px;margin-top:-4px;"
+                     :style="{ color: walletInsufficient ? '#e74c3c' : '#27ae60' }">
+                    💰 钱包余额：¥{{ walletBalance.toFixed(2) }}
+                    <span v-if="walletInsufficient" style="color:#e74c3c;font-weight:bold;margin-left:8px;">余额不足</span>
+                </div>
+            </div>
+            <div style="display:flex;gap:12px;justify-content:flex-end;">
+                <button class="btn-gray" @click="payDialogVisible = false" style="padding:8px 20px;">取消</button>
+                <button class="btn-primary" @click="confirmPay"
+                        :disabled="payButtonDisabled"
+                        style="padding:8px 20px;">
+                    {{ isSubmitting ? '提交中...' : '确认缴费' }}
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 详细填写维修弹窗 -->
+    <div v-if="showRepairDetailDialog" class="modal-overlay">
+        <div class="modal-box" style="width:480px;">
+            <h3>📋 详细填写维修信息</h3>
+            <div class="form-row">
+                <label>选择房屋：</label>
+                <select v-model="repairForm.houseId" style="width:100%;">
+                    <option value="">请选择房屋</option>
+                    <option v-for="h in ownerInfo?.houses || []" :key="h.house_id" :value="h.house_id">
+                        {{ h.house_no }}（{{ h.house_id }}）
+                    </option>
+                </select>
+            </div>
+            <div class="form-row">
+                <label>设备名称：</label>
+                <input v-model="repairForm.deviceName" placeholder="如：水管/电灯/门锁" style="width:100%;">
+            </div>
+            <div class="form-row">
+                <label>故障描述：</label>
+                <input v-model="repairForm.desc" placeholder="请详细描述故障情况" style="width:100%;">
+            </div>
+            <div class="form-row">
+                <label>预估费用(元)：</label>
+                <input v-model="repairForm.cost" type="number" min="0" step="0.01" placeholder="可选" style="width:100%;">
+            </div>
+            <div class="form-row">
+                <label>预约日期：</label>
+                <input v-model="repairForm.scheduledDate" type="date" style="width:100%;">
+            </div>
+            <div style="display:flex;gap:12px;justify-content:flex-end;margin-top:20px;">
+                <button class="btn-gray" @click="showRepairDetailDialog = false" style="padding:8px 20px;">取消</button>
+                <button class="btn-primary" @click="submitRepairFromDialog" style="padding:8px 20px;">提交工单</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 账单疑惑弹窗 -->
+    <div v-if="disputeDialogVisible" class="modal-overlay">
+        <div class="modal-box" style="width:480px;">
+            <h3>❓ 提交账单疑惑</h3>
+            <p style="margin-bottom:12px;color:#555;">账单：<strong>{{ disputingBill?.bill_id }}</strong>（{{ formatMonth(disputingBill?.bill_month) }}）</p>
+            <div class="form-row">
+                <label>疑惑类型：</label>
+                <select v-model="disputeForm.disputeType" style="width:100%;">
+                    <option value="">请选择疑惑类型</option>
+                    <option value="water" v-if="disputingBill?.water_fee > 0">对水费有疑惑（¥{{ disputingBill?.water_fee?.toFixed(2) }}）</option>
+                    <option value="elec" v-if="disputingBill?.elec_fee > 0">对电费有疑惑（¥{{ disputingBill?.elec_fee?.toFixed(2) }}）</option>
+                    <option value="repair" v-if="disputingBill?.repair_fee > 0">对维修费有疑惑（¥{{ disputingBill?.repair_fee?.toFixed(2) }}）</option>
+                </select>
+            </div>
+            <div class="form-row">
+                <label>疑惑内容：</label>
+                <input v-model="disputeForm.disputeContent" placeholder="请描述您的疑惑，如：费用偏高，请重新核查" style="width:100%;">
+            </div>
+            <div style="display:flex;gap:12px;justify-content:flex-end;margin-top:20px;">
+                <button class="btn-gray" @click="disputeDialogVisible = false" style="padding:8px 20px;">取消</button>
+                <button class="btn-orange" @click="submitDispute" style="padding:8px 20px;">提交疑惑</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 钱包充值弹窗 -->
+    <div v-if="walletRechargeDialogVisible" class="modal-overlay" @click.self="!isRecharging && (walletRechargeDialogVisible = false)">
+        <div class="modal-box" style="width:420px;">
+            <h3 style="margin-bottom:16px;color:#333;">💰 钱包充值</h3>
+            <!-- 当前余额预览 -->
+            <div style="margin-bottom:16px;padding:10px 14px;background:#f0f7ff;border-radius:6px;border:1px solid #b8d4f0;display:flex;justify-content:space-between;align-items:center;">
+                <span style="font-size:14px;color:#555;">当前余额</span>
+                <span style="font-size:18px;font-weight:700;font-family:monospace;" :style="{ color: walletBalance > 0 ? '#27ae60' : '#999' }">¥{{ walletBalance.toFixed(2) }}</span>
+            </div>
+            <!-- 充值金额输入 -->
+            <div class="form-row" style="margin:16px 0 8px;">
+                <label for="rechargeAmount" style="width:100px;">充值金额（¥）</label>
+                <input id="rechargeAmount" type="number" min="1" step="0.01"
+                       v-model.number="rechargeAmount"
+                       placeholder="请输入充值金额"
+                       @input="validateRechargeAmount"
+                       style="width:100%;padding:10px 12px;font-size:14px;border:2px solid #ddd;border-radius:4px;outline:none;transition:border-color 0.2s;"
+                       :style="{ borderColor: rechargeAmountError ? '#e74c3c' : '#ddd' }">
+            </div>
+            <!-- 快捷金额按钮 -->
+            <div style="display:flex;gap:8px;margin:12px 0;flex-wrap:wrap;">
+                <button v-for="q in [50, 100, 200, 500, 1000]" :key="q"
+                        @click="rechargeAmount = q; validateRechargeAmount();"
+                        style="padding:6px 14px;font-size:13px;border:1px solid #ddd;border-radius:4px;background:#fff;color:#333;cursor:pointer;transition:all 0.15s;"
+                        @mouseover="$event.target.style.background='#f0f7ff';$event.target.style.borderColor='#0066cc';"
+                        @mouseout="$event.target.style.background='#fff';$event.target.style.borderColor='#ddd';">
+                    {{ q }}
+                </button>
+            </div>
+            <!-- 错误提示 -->
+            <div v-if="rechargeAmountError" style="margin:8px 0;padding:8px 12px;background:#fff5f5;border:1px solid #fed7d7;border-radius:4px;color:#e74c3c;font-size:13px;">
+                {{ rechargeAmountError }}
+            </div>
+            <!-- 操作按钮 -->
+            <div style="display:flex;gap:12px;justify-content:flex-end;margin-top:16px;">
+                <button class="btn-gray" @click="walletRechargeDialogVisible = false" :disabled="isRecharging" style="padding:8px 20px;">取消</button>
+                <button class="btn-primary" @click="confirmRecharge"
+                        :disabled="isRecharging || !!rechargeAmountError || !rechargeAmount"
+                        style="padding:8px 20px;">
+                    {{ isRecharging ? '充值中...' : '确认充值' }}
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 我的疑惑工单 -->
+    <div class="box">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <h3 style="margin:0;padding:0;border:none;">❓ 我的账单疑惑</h3>
+            <button class="btn-primary" @click="getDisputeList" style="padding:6px 14px;">刷新列表</button>
+        </div>
+        <table>
+            <thead>
+                <tr>
+                    <th>工单号</th>
+                    <th>账单</th>
+                    <th>月份</th>
+                    <th>疑惑类型</th>
+                    <th>疑惑内容</th>
+                    <th>状态</th>
+                    <th>处理结果</th>
+                    <th>提交时间</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr v-for="d in disputeList" :key="d.dispute_id">
+                    <td style="font-size:12px;">{{ d.dispute_id }}</td>
+                    <td style="font-size:12px;">{{ d.bill_id }}</td>
+                    <td>{{ formatMonth(d.bill_month) }}</td>
+                    <td>{{ disputeTypeLabel(d.dispute_type) }}</td>
+                    <td style="text-align:left;font-size:13px;max-width:200px;">{{ d.dispute_content }}</td>
+                    <td>
+                        <span v-if="d.status === 0" style="color:#e74c3c;">待处理</span>
+                        <span v-else style="color:#27ae60;">已处理</span>
+                    </td>
+                    <td style="text-align:left;font-size:13px;">{{ d.status === 1 ? d.result_note : '-' }}</td>
+                    <td style="font-size:12px;">{{ d.create_time }}</td>
+                </tr>
+                <tr v-if="disputeList.length === 0">
+                    <td colspan="8" style="color:#999">暂无疑惑工单</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.prod.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+<script>
+const { createApp, ref, reactive, computed, onMounted } = Vue;
+const base = 'http://127.0.0.1:5000/api/owner';
+
+createApp({
+    setup() {
+        const oid = localStorage.getItem('ownerId');
+        const ownerInfo = ref(null);
+        const repairList = ref([]);
+        const billList = ref([]);
+        const showRepair = ref(true);
+        const showService = ref(true);
+        const showBill = ref(true);
+        const selectedHouseIdx = ref(0);
+        const showRepairDetailDialog = ref(false);
+        const billFilterHouse = ref('');
+
+        const disputeDialogVisible = ref(false);
+        const disputingBill = ref(null);
+        const disputeList = ref([]);
+        const disputeForm = reactive({ disputeType: '', disputeContent: '' });
+
+        const showAbnormal = ref(false);
+        const hasQueried = ref(false);
+        const abnormalForm = reactive({ houseId: '', month: '', type: '' });
+        const abnormalList = ref([]);
+        const abnormalLoading = ref(false);
+        const abnormalError = ref('');
+
+        const repairForm = reactive({
+            houseId: '',
+            deviceName: '',
+            desc: '',
+            cost: '',
+            scheduledDate: ''
+        });
+
+        const currentHouse = computed(() => {
+            const houses = ownerInfo.value?.houses || [];
+            return houses[selectedHouseIdx.value] || null;
+        });
+
+        const filteredBillList = computed(() => {
+            if (!billFilterHouse.value) return billList.value;
+            return billList.value.filter(b => b.house_id === billFilterHouse.value);
+        });
+
+        const maxPayAmount = computed(() => {
+            if (!payingBill.value) return 0;
+            return Math.max(0, (payingBill.value.total_fee || 0) - (payingBill.value.paid_amount || 0));
+        });
+
+        const statusMap = { 0: '待派单', 1: '维修中', 2: '已完成', 3: '返修中' };
+        const payStatusMap = { '0': '未缴费', '1': '部分', '2': '已缴清' };
+
+        // === 钱包状态 ===
+        const walletBalance = ref(0);
+        const walletRechargeDialogVisible = ref(false);
+        const rechargeAmount = ref(null);
+        const rechargeAmountError = ref('');
+        const isRecharging = ref(false);
+        const showWalletRecords = ref(false);
+        const walletRecordTab = ref('payment');
+        const walletTransactions = ref([]);
+
+        // === 钱包 localStorage 工具函数 ===
+        function getWalletBalance() {
+            const key = 'wallet_balance_' + oid;
+            const val = localStorage.getItem(key);
+            return val !== null ? Number(val) : 0.00;
+        }
+        function setWalletBalance(balance) {
+            const key = 'wallet_balance_' + oid;
+            localStorage.setItem(key, Number(balance).toFixed(2));
+        }
+        function getWalletTransactions() {
+            const key = 'wallet_transactions_' + oid;
+            const val = localStorage.getItem(key);
+            return val !== null ? JSON.parse(val) : [];
+        }
+        function setWalletTransactions(txs) {
+            const key = 'wallet_transactions_' + oid;
+            localStorage.setItem(key, JSON.stringify(txs));
+        }
+        function generateTxId() {
+            const rand = Math.random().toString(36).substring(2, 6);
+            return 'tx_' + Date.now() + '_' + rand;
+        }
+        function addTransaction(tx) {
+            const txs = getWalletTransactions();
+            txs.unshift(tx);
+            setWalletTransactions(txs);
+        }
+        function loadWalletData() {
+            walletBalance.value = getWalletBalance();
+            walletTransactions.value = getWalletTransactions();
+        }
+        function validateRechargeAmount() {
+            const amount = rechargeAmount.value;
+            if (amount === null || amount === '' || amount === undefined) {
+                rechargeAmountError.value = '';
+                return false;
+            }
+            if (amount < 1) {
+                rechargeAmountError.value = '充值金额不能小于1元';
+                return false;
+            }
+            rechargeAmountError.value = '';
+            return true;
+        }
+
+        // 缴费确认按钮 disabled（钱包支付时额外检查余额）
+        const payButtonDisabled = computed(() => {
+            if (isSubmitting.value || !!payAmountError.value || !payAmount.value) return true;
+            if (selectedPayMethod.value === 'wallet' && walletBalance.value < Number(payAmount.value)) return true;
+            return false;
+        });
+
+        // 缴费后余额提示（钱包支付时）
+        const walletInsufficient = computed(() => {
+            if (selectedPayMethod.value !== 'wallet' || !payAmount.value) return false;
+            return walletBalance.value < Number(payAmount.value);
+        });
+
+        const payMethods = [
+            { value: 'wechat',  label: '微信支付', icon: '💚' },
+            { value: 'alipay',  label: '支付宝',   icon: '💙' },
+            { value: 'cash',    label: '现金支付',  icon: '💵' },
+            { value: 'wallet',  label: '钱包支付',  icon: '💰' },
+        ];
+        const payDialogVisible = ref(false);
+        const payingBill = ref(null);
+        const selectedPayMethod = ref('wechat');
+        const payAmount = ref(null);
+        const payAmountError = ref('');
+        const isSubmitting = ref(false);
+
+        function payMethodLabel(method) {
+            const map = { wechat: '微信支付', alipay: '支付宝', cash: '现金支付', wallet: '钱包支付' };
+            return map[method] || (method ? method : '-');
+        }
+
+        // 实时验证金额
+        function validatePayAmount() {
+            const amount = payAmount.value;
+            if (amount === null || amount === '' || amount === undefined) {
+                payAmountError.value = '';
+                return false;
+            }
+            if (amount < 1) {
+                payAmountError.value = '缴费金额不能小于1元';
+                return false;
+            }
+            if (amount > maxPayAmount.value) {
+                payAmountError.value = `缴费金额不能超过待缴金额 ¥${maxPayAmount.value.toFixed(2)}`;
+                return false;
+            }
+            payAmountError.value = '';
+            return true;
+        }
+
+        const serviceList = [
+            { service_id: 1, service_name: '电路维修', description: '灯不亮/跳闸/线路故障' },
+            { service_id: 2, service_name: '水管维修', description: '漏水/堵塞/水压异常' },
+            { service_id: 3, service_name: '马桶疏通', description: '马桶堵塞/返水' },
+            { service_id: 4, service_name: '空调维修', description: '不制冷/异响/漏水' },
+            { service_id: 5, service_name: '门锁维修', description: '门锁损坏/无法开门' },
+            { service_id: 6, service_name: '燃气检查', description: '燃气泄漏/安全检查' },
+            { service_id: 7, service_name: '照明维修', description: '灯泡/线路/开关问题' },
+            { service_id: 8, service_name: '电梯报修', description: '电梯故障/停运' }
+        ];
+
+        async function getOwnerInfo() {
+            try {
+                const res = await axios.get(base + '/info?ownerId=' + oid);
+                ownerInfo.value = res.data.data;
+                if (ownerInfo.value?.houses?.length > 0 && !repairForm.houseId) {
+                    repairForm.houseId = ownerInfo.value.houses[0].house_id;
+                }
+            } catch (e) {
+                console.error('获取个人信息失败', e);
+            }
+        }
+
+        async function addRepair() {
+            if (!repairForm.houseId || !repairForm.deviceName) {
+                alert('请选择房屋并填写设备名称');
+                return;
+            }
+            try {
+                const res = await axios.post(base + '/addRepair', {
+                    ownerId: oid,
+                    houseId: repairForm.houseId,
+                    deviceName: repairForm.deviceName,
+                    desc: repairForm.desc,
+                    cost: repairForm.cost || 0,
+                    scheduledDate: repairForm.scheduledDate || ''
+                });
+                alert(res.data.msg);
+                repairForm.desc = '';
+                repairForm.cost = '';
+                repairForm.scheduledDate = '';
+                showRepairDetailDialog.value = false;
+                getRepairList();
+            } catch (e) {
+                alert('提交失败');
+            }
+        }
+
+        function submitRepairFromDialog() {
+            addRepair();
+        }
+
+        async function getRepairList() {
+            try {
+                const res = await axios.get(base + '/repairList?ownerId=' + oid);
+                repairList.value = res.data.data || [];
+            } catch (e) {
+                console.error('获取工单失败', e);
+            }
+        }
+
+        async function satisfy(id) {
+            try {
+                const res = await axios.put(base + '/repair/satisfy', { repairId: id });
+                alert(res.data.msg);
+                getRepairList();
+            } catch (e) {
+                alert('操作失败');
+            }
+        }
+
+        async function complain(id) {
+            const reason = prompt('请输入举报原因');
+            if (!reason) return;
+            try {
+                const res = await axios.put(base + '/repair/complain', { repairId: id, reason });
+                alert(res.data.msg);
+                getRepairList();
+            } catch (e) {
+                alert('操作失败');
+            }
+        }
+
+        async function delRepair(id) {
+            if (!confirm('确认删除？')) return;
+            try {
+                const res = await axios.delete(base + '/delRepair?repairId=' + id);
+                alert(res.data.msg);
+                getRepairList();
+            } catch (e) {
+                alert('删除失败');
+            }
+        }
+
+        async function getBillList() {
+            try {
+                const res = await axios.get(base + '/billList', { params: { ownerId: oid } });
+                const raw = res.data?.data || [];
+                billList.value = raw.map(b => ({
+                    ...b,
+                    water_fee: Number(b.water_fee) || 0,
+                    elec_fee: Number(b.elec_fee) || 0,
+                    property_fee: Number(b.property_fee) || 0,
+                    repair_fee: Number(b.repair_fee) || 0,
+                    total_fee: Number(b.total_fee) || 0,
+                    paid_amount: Number(b.paid_amount) || 0,
+                }));
+                // 加载完成后，自动拉取异常月份信息用于标记
+                try {
+                    const abRes = await axios.get(base + '/abnormalUsageList', { params: { ownerId: oid } });
+                    const abData = abRes.data?.data || [];
+                    const abnormalMap = {};
+                    abData.forEach(item => {
+                        const key = item.house_id + '|' + item.bill_month;
+                        if (!abnormalMap[key]) abnormalMap[key] = {};
+                        if (item.water_status === 1) abnormalMap[key].water = true;
+                        if (item.elec_status === 1) abnormalMap[key].elec = true;
+                    });
+                    billList.value = billList.value.map(b => ({
+                        ...b,
+                        has_water_abnormal: !!abnormalMap[b.house_id + '|' + b.bill_month]?.water,
+                        has_elec_abnormal: !!abnormalMap[b.house_id + '|' + b.bill_month]?.elec,
+                    }));
+                } catch (e) { /* ignore */ }
+            } catch (e) {
+                console.error('账单加载失败', e);
+            }
+        }
+
+        function pay(id) {
+            const bill = billList.value.find(b => b.bill_id === id);
+            if (bill) showPayDialog(bill);
+        }
+
+        function showPayDialog(bill) {
+            payingBill.value = bill;
+            selectedPayMethod.value = 'wechat';
+            payAmount.value = null;
+            payAmountError.value = '';
+            payDialogVisible.value = true;
+        }
+
+        async function confirmPay() {
+            if (!payingBill.value || !validatePayAmount()) return;
+            const amount = Number(payAmount.value);
+
+            if (selectedPayMethod.value === 'wallet') {
+                // === 钱包支付分支：纯前端处理 ===
+                const balance = getWalletBalance();
+                if (balance < amount) {
+                    alert('钱包余额不足，请先充值');
+                    return;
+                }
+                if (!confirm(`确认使用【钱包支付】支付 ¥${amount.toFixed(2)}？\n（当前钱包余额：¥${balance.toFixed(2)}）`)) return;
+                isSubmitting.value = true;
+                try {
+                    const newBalance = balance - amount;
+                    setWalletBalance(newBalance);
+                    addTransaction({
+                        id: generateTxId(),
+                        type: 'payment',
+                        amount: amount,
+                        balance_before: balance,
+                        balance_after: newBalance,
+                        description: `缴纳账单 ${payingBill.value.bill_id}`,
+                        bill_id: payingBill.value.bill_id,
+                        created_at: new Date().toISOString()
+                    });
+                    walletBalance.value = newBalance;
+                    walletTransactions.value = getWalletTransactions();
+                    payDialogVisible.value = false;
+                    payingBill.value = null;
+                    payAmount.value = null;
+                    isSubmitting.value = false;
+                    alert('缴费成功（钱包支付）');
+                    getBillList();
+                } catch (e) {
+                    isSubmitting.value = false;
+                    alert('钱包支付失败，请重试');
+                }
+                return;
+            }
+
+            // === 其他支付方式：走后端 API ===
+            const methodLabel = payMethodLabel(selectedPayMethod.value);
+            if (!confirm(`确认使用【${methodLabel}】支付 ¥${amount.toFixed(2)}？`)) return;
+            isSubmitting.value = true;
+            try {
+                const res = await axios.put(base + '/payBill', {
+                    billId: payingBill.value.bill_id,
+                    ownerId: oid,
+                    amount: amount,
+                    payMethod: selectedPayMethod.value
+                });
+                alert(res.data.msg);
+                payDialogVisible.value = false;
+                payingBill.value = null;
+                payAmount.value = null;
+                isSubmitting.value = false;
+                getBillList();
+            } catch (e) {
+                isSubmitting.value = false;
+                alert(e.response?.data?.msg || '缴费失败');
+            }
+        }
+
+        function selectService(name, desc) {
+            repairForm.deviceName = name;
+            repairForm.desc = desc;
+        }
+
+        // === 钱包充值确认 ===
+        async function confirmRecharge() {
+            if (!validateRechargeAmount() || !rechargeAmount.value) return;
+            const amount = Number(rechargeAmount.value);
+            if (!confirm(`确认充值 ¥${amount.toFixed(2)} 到钱包？\n（当前余额：¥${walletBalance.value.toFixed(2)}）`)) return;
+            isRecharging.value = true;
+            try {
+                const balanceBefore = getWalletBalance();
+                const newBalance = balanceBefore + amount;
+                setWalletBalance(newBalance);
+                addTransaction({
+                    id: generateTxId(),
+                    type: 'recharge',
+                    amount: amount,
+                    balance_before: balanceBefore,
+                    balance_after: newBalance,
+                    description: '钱包充值',
+                    bill_id: null,
+                    created_at: new Date().toISOString()
+                });
+                walletBalance.value = newBalance;
+                walletTransactions.value = getWalletTransactions();
+                walletRechargeDialogVisible.value = false;
+                rechargeAmount.value = null;
+                rechargeAmountError.value = '';
+                alert(`充值成功！已充入 ¥${amount.toFixed(2)}，当前余额：¥${newBalance.toFixed(2)}`);
+            } catch (e) {
+                alert('充值失败，请重试');
+            } finally {
+                isRecharging.value = false;
+            }
+        }
+
+        function formatMonth(monthStr) {
+            if (!monthStr || monthStr.length < 6) return monthStr;
+            return monthStr.substring(0, 4) + '年' + monthStr.substring(4, 6) + '月';
+        }
+
+        function disputeTypeLabel(type) {
+            const map = { water: '水费', elec: '电费', repair: '维修费' };
+            return map[type] || type;
+        }
+
+        function showDisputeDialog(bill) {
+            disputingBill.value = bill;
+            disputeForm.disputeType = '';
+            disputeForm.disputeContent = '';
+            disputeDialogVisible.value = true;
+        }
+
+        async function submitDispute() {
+            if (!disputeForm.disputeType) return alert('请选择疑惑类型');
+            if (!disputeForm.disputeContent.trim()) return alert('请填写疑惑内容');
+            try {
+                const res = await axios.post(base + '/submitDispute', {
+                    billId: disputingBill.value.bill_id,
+                    ownerId: oid,
+                    houseId: disputingBill.value.house_id,
+                    billMonth: disputingBill.value.bill_month,
+                    disputeType: disputeForm.disputeType,
+                    disputeContent: disputeForm.disputeContent.trim()
+                });
+                alert(res.data.msg);
+                disputeDialogVisible.value = false;
+                getDisputeList();
+            } catch (e) {
+                alert(e.response?.data?.msg || '提交失败');
+            }
+        }
+
+        async function getDisputeList() {
+            try {
+                const res = await axios.get(base + '/disputeList', { params: { ownerId: oid } });
+                disputeList.value = res.data?.data || [];
+            } catch (e) {
+                console.error('加载疑惑列表失败', e);
+            }
+        }
+
+        async function queryAbnormalUsage() {
+            hasQueried.value = true;
+            abnormalLoading.value = true;
+            abnormalError.value = '';
+            try {
+                const params = { ownerId: oid };
+                if (abnormalForm.houseId) params.houseId = abnormalForm.houseId;
+                if (abnormalForm.month) params.month = abnormalForm.month;
+                if (abnormalForm.type) params.type = abnormalForm.type;
+                const res = await axios.get(base + '/abnormalUsageList', { params });
+                abnormalList.value = res.data?.data || [];
+            } catch (e) {
+                abnormalError.value = e.response?.data?.msg || '查询失败';
+                abnormalList.value = [];
+            } finally {
+                abnormalLoading.value = false;
+            }
+        }
+
+        function resetAbnormalQuery() {
+            abnormalForm.houseId = '';
+            abnormalForm.month = '';
+            abnormalForm.type = '';
+        }
+
+        onMounted(() => {
+            if (!oid) {
+                alert('未获取到ownerId，请重新登录');
+                return;
+            }
+            getOwnerInfo();
+            getRepairList();
+            getBillList();
+            getDisputeList();
+            loadWalletData();
+        });
+
+        function logout() {
+            window.location.href = 'login.html';
+        }
+
+        return {
+            oid, ownerInfo, repairList, billList, repairForm,
+            showRepair, showService, showBill, selectedHouseIdx, currentHouse,
+            showRepairDetailDialog,
+            billFilterHouse, filteredBillList,
+            disputeDialogVisible, disputingBill, disputeList, disputeForm,
+            showAbnormal, hasQueried, abnormalForm, abnormalList, abnormalLoading, abnormalError,
+            statusMap, payStatusMap, serviceList,
+            payMethods, payDialogVisible, payingBill, selectedPayMethod,
+            payAmount, payAmountError, isSubmitting, maxPayAmount, validatePayAmount,
+            payButtonDisabled, walletInsufficient,
+            // 钱包
+            walletBalance, walletRechargeDialogVisible, rechargeAmount, rechargeAmountError,
+            isRecharging, showWalletRecords, walletRecordTab, walletTransactions,
+            loadWalletData, validateRechargeAmount, confirmRecharge,
+            getOwnerInfo, addRepair, submitRepairFromDialog,
+            getRepairList, satisfy, complain, delRepair,
+            getBillList, pay, showPayDialog, confirmPay,
+            showDisputeDialog, submitDispute, getDisputeList, disputeTypeLabel,
+            queryAbnormalUsage, resetAbnormalQuery,
+            selectService, logout, formatMonth, payMethodLabel
+        };
+    }
+}).mount('#app');
+</script>
+</body>
+</html>

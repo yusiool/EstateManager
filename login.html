@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>物业管理系统 - 统一登录</title>
+    <style>
+        * {margin: 0; padding: 0; box-sizing: border-box; font-family: "微软雅黑";}
+        body {background-color: #f2f4f7; min-height: 100vh; display: flex; align-items: center; justify-content: center;}
+        .login-container { text-align: center; }
+        .system-title {
+            font-size: 32px; font-weight: bold; color: #0066cc;
+            margin-bottom: 8px; letter-spacing: 4px;
+        }
+        .system-subtitle {
+            font-size: 14px; color: #888; margin-bottom: 32px;
+        }
+        .login-box {
+            width: 420px;
+            background: #fff;
+            padding: 36px 32px;
+            border-radius: 12px;
+            box-shadow: 0 2px 14px #dde1e8;
+            text-align: left;
+        }
+        .login-box h3 {
+            font-size: 20px; color: #333; margin-bottom: 24px;
+            padding-bottom: 12px; border-bottom: 1px solid #eee;
+        }
+        .input-item { margin-bottom: 18px; }
+        .input-item label {
+            display: block; font-size: 13px; color: #555; margin-bottom: 6px;
+        }
+        .input-item select,
+        .input-item input {
+            width: 100%; padding: 11px 12px;
+            border: 1px solid #ddd; border-radius: 6px;
+            font-size: 14px; background: #fff;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+        .input-item select:focus,
+        .input-item input:focus {
+            outline: none; border-color: #0066cc;
+            box-shadow: 0 0 0 2px rgba(0,102,204,0.1);
+        }
+        .input-item select { cursor: pointer; appearance: auto; }
+        .login-btn {
+            width: 100%; padding: 13px; margin-top: 4px;
+            background: #0066cc; color: white;
+            border: none; border-radius: 6px;
+            font-size: 16px; cursor: pointer;
+            transition: background 0.2s;
+        }
+        .login-btn:hover { background: #0052a3; }
+        .login-btn:disabled { background: #99c5e8; cursor: not-allowed; }
+        .error-msg {
+            color: #e74c3c; font-size: 13px;
+            margin-bottom: 10px; min-height: 20px;
+        }
+    </style>
+</head>
+<body>
+<div id="app">
+    <div class="login-container">
+        <div class="system-title">物业管理系统</div>
+        <div class="system-subtitle">Property Management System</div>
+        <div class="login-box">
+            <h3>用户登录</h3>
+            <div class="input-item">
+                <label>选择身份</label>
+                <select v-model="activeTab">
+                    <option v-for="tab in tabs" :key="tab.type" :value="tab.type">
+                        {{ tab.label }}
+                    </option>
+                </select>
+            </div>
+            <div class="input-item">
+                <label>账号</label>
+                <input type="text" v-model="currentForm.id" :placeholder="currentTab.placeholder">
+            </div>
+            <div class="input-item">
+                <label>密码</label>
+                <input type="password" v-model="currentForm.pwd" placeholder="登录密码"
+                       @keyup.enter="doLogin">
+            </div>
+            <div class="error-msg">{{ errorMsg }}</div>
+            <button class="login-btn" :disabled="loading" @click="doLogin">
+                {{ loading ? '登录中...' : '登录' }}
+            </button>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.prod.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+<script>
+const { createApp, ref, reactive, computed } = Vue;
+
+createApp({
+    setup() {
+        const activeTab = ref('admin');
+        const loading = ref(false);
+        const errorMsg = ref('');
+
+        const tabs = [
+            { type: 'admin',         label: '管理员',       placeholder: '请输入管理员账号' },
+            { type: 'water',         label: '水费代表',     placeholder: '请输入水费代表账号' },
+            { type: 'elec',          label: '电费代表',     placeholder: '请输入电费代表账号' },
+            { type: 'repairMgr',     label: '维修代表',     placeholder: '请输入维修代表账号' },
+            { type: 'repairWorker',  label: '普通维修人员', placeholder: '请输入维修人员账号' },
+            { type: 'owner',         label: '业主',         placeholder: '请输入业主账号' }
+        ];
+
+        const forms = reactive({});
+        tabs.forEach(t => { forms[t.type] = { id: '', pwd: '' }; });
+
+        const currentTab = computed(() => tabs.find(t => t.type === activeTab.value));
+        const currentForm = computed(() => forms[activeTab.value]);
+
+        function doLogin() {
+            if (activeTab.value === 'owner') {
+                ownerLogin();
+            } else {
+                staffLogin(activeTab.value);
+            }
+        }
+
+        async function staffLogin(type) {
+            const { id, pwd } = forms[type];
+            if (!id.trim() || !pwd.trim()) {
+                errorMsg.value = '账号和密码不能为空！';
+                return;
+            }
+            loading.value = true;
+            errorMsg.value = '';
+            try {
+                const res = await axios.post('http://127.0.0.1:5000/api/staff/login', {
+                    staffId: id.trim(), password: pwd.trim()
+                });
+                if (res.data.code === 200) {
+                    const tag = res.data.data.roleTag;
+                    // 存储员工信息供后续页面使用
+                    localStorage.setItem('staffId', res.data.data.staffId);
+                    localStorage.setItem('staffName', res.data.data.staffName || '');
+                    const routeMap = {
+                        admin:          '管理员子系统.html',
+                        water_staff:    '水费代表子系统.html',
+                        elec_staff:     '电费代表子系统.html',
+                        repair_manager: '维修代表子系统.html',
+                        repair_worker:  '普通维修人员子系统.html'
+                    };
+                    window.location.href = routeMap[tag] || 'login.html';
+                } else {
+                    errorMsg.value = res.data.msg;
+                }
+            } catch (e) {
+                errorMsg.value = '登录请求失败，请检查网络';
+            } finally {
+                loading.value = false;
+            }
+        }
+
+        async function ownerLogin() {
+            const { id, pwd } = forms.owner;
+            if (!id.trim() || !pwd.trim()) {
+                errorMsg.value = '账号和密码不能为空！';
+                return;
+            }
+            loading.value = true;
+            errorMsg.value = '';
+            try {
+                const res = await axios.post('http://127.0.0.1:5000/api/owner/login', {
+                    ownerId: id.trim(), password: pwd.trim()
+                });
+                if (res.data.code === 200) {
+                    localStorage.setItem('ownerId', id.trim());
+                    window.location.href = '业主子系统.html';
+                } else {
+                    errorMsg.value = res.data.msg;
+                }
+            } catch (e) {
+                errorMsg.value = '登录请求失败，请检查网络';
+            } finally {
+                loading.value = false;
+            }
+        }
+
+        return { activeTab, loading, errorMsg, tabs, forms, currentTab, currentForm, doLogin };
+    }
+}).mount('#app');
+</script>
+</body>
+</html>

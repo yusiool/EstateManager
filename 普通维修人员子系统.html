@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>普通维修人员子系统</title>
+    <style>
+        * {margin:0;padding:0;font-family:"微软雅黑",sans-serif;box-sizing:border-box;}
+        body {background:#f0f2f5;min-height:100vh;}
+
+        /* ===== 顶部导航 ===== */
+        .top-bar {
+            background:#0066cc;color:#fff;padding:12px 24px;
+            display:flex;justify-content:space-between;align-items:center;
+            box-shadow:0 2px 8px rgba(0,0,0,0.1);
+        }
+        .top-bar h1 {font-size:20px;letter-spacing:2px;}
+        .top-bar .btn-logout {
+            background:rgba(255,255,255,0.2);color:#fff;border:none;
+            padding:8px 20px;border-radius:6px;cursor:pointer;font-size:14px;
+        }
+        .top-bar .btn-logout:hover {background:rgba(255,255,255,0.35);}
+
+        /* ===== 主布局 ===== */
+        .main-layout {display:flex;height:calc(100vh - 52px);}
+
+        /* ===== 左侧工单列表 ===== */
+        .sidebar {
+            width:360px;min-width:360px;background:#fff;
+            border-right:1px solid #e0e0e0;overflow-y:auto;
+            display:flex;flex-direction:column;
+        }
+        .sidebar-header {
+            padding:16px;border-bottom:1px solid #eee;
+            background:#fafbfc;position:sticky;top:0;z-index:2;
+        }
+        .sidebar-header h2 {font-size:16px;color:#333;margin-bottom:10px;}
+        .sidebar-search {
+            width:100%;padding:8px 12px;border:1px solid #ddd;
+            border-radius:6px;font-size:13px;
+        }
+        .sidebar-search:focus {outline:none;border-color:#0066cc;}
+
+        .order-card {
+            padding:14px 16px;border-bottom:1px solid #f0f0f0;
+            cursor:pointer;transition:background 0.15s;
+        }
+        .order-card:hover {background:#f5f8ff;}
+        .order-card.active {background:#e8f0fe;border-left:3px solid #0066cc;}
+        .order-card .order-top {display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;}
+        .order-card .order-id {font-weight:bold;color:#0066cc;font-size:13px;}
+        .order-card .order-status {
+            font-size:12px;padding:2px 8px;border-radius:10px;
+        }
+        .status-0 {background:#fff3e0;color:#e65100;}
+        .status-1 {background:#e3f2fd;color:#1565c0;}
+        .status-2 {background:#e8f5e9;color:#2e7d32;}
+        .status-3 {background:#fff8e1;color:#f9a825;}
+        .order-card .order-device {font-size:14px;color:#333;margin-bottom:4px;}
+        .order-card .order-desc {font-size:12px;color:#888;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+        .order-card .order-owner {font-size:12px;color:#666;margin-top:6px;display:flex;align-items:center;gap:6px;}
+        .order-card .owner-avatar {
+            width:22px;height:22px;border-radius:50%;
+            background:#0066cc;color:#fff;display:flex;align-items:center;
+            justify-content:center;font-size:11px;flex-shrink:0;
+        }
+
+        /* ===== 右侧详情区 ===== */
+        .content {flex:1;overflow-y:auto;padding:24px;}
+
+        .empty-hint {
+            display:flex;align-items:center;justify-content:center;
+            height:100%;color:#bbb;font-size:16px;
+        }
+
+        .detail-section {
+            background:#fff;border-radius:10px;padding:20px 24px;
+            margin-bottom:20px;box-shadow:0 1px 4px rgba(0,0,0,0.06);
+        }
+        .section-title {
+            font-size:16px;font-weight:bold;color:#333;
+            padding-bottom:10px;margin-bottom:16px;
+            border-bottom:1px solid #eee;
+            display:flex;align-items:center;gap:8px;
+        }
+        .section-title .icon {font-size:18px;}
+
+        /* 业主信息卡片 */
+        .owner-info-grid {
+            display:grid;grid-template-columns:1fr 1fr;gap:12px;
+        }
+        .info-item {display:flex;flex-direction:column;gap:2px;}
+        .info-label {font-size:12px;color:#999;}
+        .info-value {font-size:14px;color:#333;word-break:break-all;}
+        .info-value a {color:#0066cc;text-decoration:none;}
+
+        /* 表单 */
+        .form-grid {display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+        .form-group {display:flex;flex-direction:column;gap:4px;}
+        .form-group.full {grid-column:1/-1;}
+        .form-group label {font-size:13px;color:#555;font-weight:500;}
+        .form-group input,.form-group select,.form-group textarea {
+            padding:9px 12px;border:1px solid #ddd;border-radius:6px;
+            font-size:14px;transition:border-color 0.2s;
+        }
+        .form-group input:focus,.form-group select:focus,.form-group textarea:focus {
+            outline:none;border-color:#0066cc;box-shadow:0 0 0 2px rgba(0,102,204,0.08);
+        }
+        .form-group textarea {resize:vertical;min-height:80px;}
+
+        /* 难度选择 */
+        .difficulty-group {display:flex;gap:8px;margin-top:4px;}
+        .diff-btn {
+            flex:1;padding:8px;border:2px solid #e0e0e0;border-radius:8px;
+            text-align:center;cursor:pointer;transition:all 0.2s;
+            background:#fff;font-size:13px;
+        }
+        .diff-btn:hover {border-color:#0066cc;}
+        .diff-btn.active {border-color:#0066cc;background:#e8f0fe;color:#0066cc;font-weight:bold;}
+        .diff-btn .diff-name {display:block;}
+        .diff-btn .diff-rate {font-size:11px;color:#888;margin-top:2px;}
+
+        /* 材料 */
+        .material-row {
+            display:flex;align-items:center;gap:10px;
+            padding:8px 0;border-bottom:1px solid #f5f5f5;
+        }
+        .material-row select {flex:2;padding:7px 10px;border:1px solid #ddd;border-radius:4px;font-size:13px;}
+        .material-row input[type="number"] {width:70px;padding:7px 10px;border:1px solid #ddd;border-radius:4px;font-size:13px;text-align:center;}
+        .material-row .mat-price {width:80px;font-size:13px;color:#666;text-align:right;}
+        .material-row .mat-subtotal {width:90px;font-size:14px;color:#e65100;font-weight:bold;text-align:right;}
+        .material-row .btn-remove {
+            width:28px;height:28px;border:none;background:#ffebee;color:#c62828;
+            border-radius:50%;cursor:pointer;font-size:16px;display:flex;
+            align-items:center;justify-content:center;
+        }
+        .material-row .btn-remove:hover {background:#ffcdd2;}
+        .btn-add-mat {
+            margin-top:8px;padding:6px 16px;background:#e8f5e9;
+            color:#2e7d32;border:1px dashed #a5d6a7;border-radius:6px;
+            cursor:pointer;font-size:13px;
+        }
+        .btn-add-mat:hover {background:#c8e6c9;}
+        .material-total {
+            text-align:right;font-size:16px;font-weight:bold;
+            color:#e65100;margin-top:12px;padding-top:12px;border-top:2px solid #eee;
+        }
+
+        /* 照片上传 */
+        .photo-grid {display:flex;flex-wrap:wrap;gap:10px;margin-top:8px;}
+        .photo-item {
+            width:100px;height:100px;border-radius:8px;overflow:hidden;
+            position:relative;border:1px solid #e0e0e0;
+        }
+        .photo-item img {width:100%;height:100%;object-fit:cover;}
+        .photo-item .btn-del-photo {
+            position:absolute;top:4px;right:4px;width:22px;height:22px;
+            background:rgba(0,0,0,0.6);color:#fff;border:none;border-radius:50%;
+            cursor:pointer;font-size:12px;display:flex;align-items:center;justify-content:center;
+        }
+        .photo-upload-btn {
+            width:100px;height:100px;border:2px dashed #ccc;border-radius:8px;
+            display:flex;flex-direction:column;align-items:center;justify-content:center;
+            cursor:pointer;transition:border-color 0.2s;color:#999;font-size:12px;gap:4px;
+        }
+        .photo-upload-btn:hover {border-color:#0066cc;color:#0066cc;}
+        .photo-upload-btn .plus {font-size:28px;line-height:1;}
+
+        /* 费用汇总 */
+        .cost-summary {
+            display:grid;grid-template-columns:repeat(3,1fr);gap:16px;
+            background:#f8f9fa;border-radius:8px;padding:16px;
+        }
+        .cost-item {text-align:center;}
+        .cost-item .cost-label {font-size:12px;color:#888;margin-bottom:4px;}
+        .cost-item .cost-value {font-size:22px;font-weight:bold;color:#0066cc;}
+        .cost-total .cost-value {color:#e65100;font-size:26px;}
+
+        /* 按钮 */
+        .btn-submit {
+            width:100%;padding:14px;background:#0066cc;color:#fff;
+            border:none;border-radius:8px;font-size:16px;cursor:pointer;
+            transition:background 0.2s;margin-top:16px;
+        }
+        .btn-submit:hover {background:#0052a3;}
+        .btn-submit:disabled {background:#99c5e8;cursor:not-allowed;}
+
+        .btn-refresh {
+            padding:6px 14px;background:#27ae60;color:#fff;
+            border:none;border-radius:4px;cursor:pointer;font-size:13px;
+        }
+
+        /* 响应式 */
+        @media (max-width:900px) {
+            .main-layout {flex-direction:column;}
+            .sidebar {width:100%;min-width:0;max-height:40vh;}
+            .owner-info-grid {grid-template-columns:1fr;}
+            .form-grid {grid-template-columns:1fr;}
+        }
+    </style>
+</head>
+<body>
+<div id="app">
+    <!-- 顶部 -->
+    <div class="top-bar">
+        <h1>🔧 维修工人后台 <span v-if="workerName" style="font-size:14px;opacity:0.8;font-weight:normal;">— {{ workerName }}</span></h1>
+        <button class="btn-logout" @click="logout">退出登录</button>
+    </div>
+
+    <div class="main-layout">
+        <!-- 左侧工单列表 -->
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                    <h2>维修工单</h2>
+                    <button class="btn-refresh" @click="fetchList">刷新</button>
+                </div>
+                <input class="sidebar-search" v-model="searchKey" placeholder="搜索工单ID / 设备 / 业主...">
+            </div>
+            <div v-for="order in filteredList" :key="order.repair_id"
+                 class="order-card" :class="{ active: selectedId === order.repair_id }"
+                 @click="selectOrder(order)">
+                <div class="order-top">
+                    <span class="order-id">{{ order.repair_id }}</span>
+                    <span class="order-status" :class="'status-' + order.repair_status">
+                        {{ statusText[order.repair_status] }}
+                    </span>
+                </div>
+                <div class="order-device">{{ order.device_name }}</div>
+                <div class="order-desc">{{ order.description || '无描述' }}</div>
+                <div class="order-owner">
+                    <span class="owner-avatar">{{ (order.owner_name || '?')[0] }}</span>
+                    <span>{{ order.owner_name || '未知' }} · {{ order.owner_phone || '无电话' }}</span>
+                </div>
+            </div>
+            <div v-if="filteredList.length === 0" style="padding:40px;text-align:center;color:#bbb;">
+                暂无工单
+            </div>
+        </div>
+
+        <!-- 右侧详情 -->
+        <div class="content">
+            <div v-if="!selected" class="empty-hint">← 请从左侧选择一个工单</div>
+
+            <template v-if="selected">
+                <!-- 业主联系信息 -->
+                <div class="detail-section">
+                    <div class="section-title"><span class="icon">👤</span> 业主信息</div>
+                    <div class="owner-info-grid">
+                        <div class="info-item">
+                            <span class="info-label">业主姓名</span>
+                            <span class="info-value">{{ selected.owner_name || '-' }}</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="info-label">联系电话</span>
+                            <span class="info-value">
+                                <a :href="'tel:' + selected.owner_phone">{{ selected.owner_phone || '-' }}</a>
+                            </span>
+                        </div>
+                        <div class="info-item">
+                            <span class="info-label">业主账号</span>
+                            <span class="info-value">{{ selected.owner_id || '-' }}</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="info-label">房屋ID</span>
+                            <span class="info-value">{{ selected.house_id || '-' }}</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="info-label">设备名称</span>
+                            <span class="info-value">{{ selected.device_name || '-' }}</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="info-label">报修时间</span>
+                            <span class="info-value">{{ selected.apply_time || '-' }}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 工单基本信息 -->
+                <div class="detail-section">
+                    <div class="section-title"><span class="icon">📋</span> 工单信息</div>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label>工单ID</label>
+                            <input :value="selected.repair_id" disabled>
+                        </div>
+                        <div class="form-group">
+                            <label>工单类型</label>
+                            <select v-model="workForm.repairType">
+                                <option value="">请选择类型</option>
+                                <option value="电路维修">电路维修</option>
+                                <option value="水管维修">水管维修</option>
+                                <option value="马桶疏通">马桶疏通</option>
+                                <option value="空调维修">空调维修</option>
+                                <option value="门锁维修">门锁维修</option>
+                                <option value="燃气检查">燃气检查</option>
+                                <option value="照明维修">照明维修</option>
+                                <option value="电梯报修">电梯报修</option>
+                                <option value="其他">其他</option>
+                            </select>
+                        </div>
+                        <div class="form-group full">
+                            <label>工单描述</label>
+                            <textarea v-model="workForm.description" placeholder="请详细描述故障情况和维修过程"></textarea>
+                        </div>
+                        <div class="form-group">
+                            <label>工单地址</label>
+                            <input v-model="workForm.address" placeholder="维修地址">
+                        </div>
+                        <div class="form-group">
+                            <label>工单状态</label>
+                            <input :value="statusText[selected.repair_status]" disabled
+                                   :style="selected.repair_status === 3 ? 'color:#f9a825;font-weight:bold;' : ''">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 工时费自动计算 -->
+                <div class="detail-section">
+                    <div class="section-title"><span class="icon">⏱️</span> 工时费计算</div>
+                    <div class="form-group" style="margin-bottom:14px;">
+                        <label>维修难度</label>
+                        <div class="difficulty-group">
+                            <div v-for="d in difficulties" :key="d.key"
+                                 class="diff-btn" :class="{ active: workForm.difficulty === d.key }"
+                                 @click="setDifficulty(d.key)">
+                                <span class="diff-name">{{ d.label }}</span>
+                                <span class="diff-rate">{{ d.rate }}元/时</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label>工时（小时）</label>
+                            <input type="number" v-model.number="workForm.hours" min="0.5" step="0.5" @input="calcLabor">
+                        </div>
+                        <div class="form-group">
+                            <label>工时费（自动计算）</label>
+                            <input :value="'¥ ' + workForm.laborCost.toFixed(2)" disabled
+                                   style="font-weight:bold;color:#0066cc;font-size:16px;">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 材料费用 -->
+                <div class="detail-section">
+                    <div class="section-title"><span class="icon">🔩</span> 材料费用</div>
+                    <div v-for="(m, idx) in workForm.materials" :key="idx" class="material-row">
+                        <select v-model="m.name" @change="onMaterialChange(idx)">
+                            <option value="">选择材料</option>
+                            <option v-for="mat in materialOptions" :key="mat.name" :value="mat.name">
+                                {{ mat.name }} (¥{{ mat.unitPrice }}/件)
+                            </option>
+                            <option value="__custom__">✏️ 其他（手动填写）</option>
+                        </select>
+                        <input v-if="m.name === '__custom__'" type="text" v-model="m.customName" placeholder="材料名称" style="flex:1;min-width:100px;padding:7px 10px;border:1px solid #ddd;border-radius:4px;font-size:13px;">
+                        <input type="number" v-model.number="m.quantity" min="1" placeholder="数量"
+                               @input="calcMaterial(idx)">
+                        <span v-if="m.name !== '__custom__'" class="mat-price">¥{{ m.unitPrice.toFixed(1) }}/件</span>
+                        <input v-if="m.name === '__custom__'" type="number" v-model.number="m.unitPrice" min="0" step="0.1" placeholder="单价" style="width:80px;padding:7px 10px;border:1px solid #ddd;border-radius:4px;font-size:13px;" @input="calcMaterial(idx)">
+                        <span class="mat-subtotal">¥{{ m.subtotal.toFixed(2) }}</span>
+                        <button class="btn-remove" @click="removeMaterial(idx)">×</button>
+                    </div>
+                    <button class="btn-add-mat" @click="addMaterial">+ 添加材料</button>
+                    <div class="material-total">
+                        材料费用合计：¥{{ workForm.materialCost.toFixed(2) }}
+                    </div>
+                </div>
+
+                <!-- 照片上传 -->
+                <div class="detail-section">
+                    <div class="section-title"><span class="icon">📷</span> 维修照片</div>
+                    <div class="photo-grid">
+                        <div v-for="(photo, idx) in workForm.photos" :key="idx" class="photo-item">
+                            <img :src="photo.url" :preview="true">
+                            <button class="btn-del-photo" @click="removePhoto(idx)">×</button>
+                        </div>
+                        <div class="photo-upload-btn" @click="$refs.fileInput.click()">
+                            <span class="plus">+</span>
+                            <span>上传照片</span>
+                        </div>
+                    </div>
+                    <input ref="fileInput" type="file" accept="image/*" multiple
+                           style="display:none" @change="handlePhotoUpload">
+                    <p style="font-size:12px;color:#999;margin-top:8px;">支持多张上传，每张不超过 5MB</p>
+                </div>
+
+                <!-- 费用汇总 -->
+                <div class="detail-section">
+                    <div class="section-title"><span class="icon">💰</span> 费用汇总</div>
+                    <div class="cost-summary">
+                        <div class="cost-item">
+                            <div class="cost-label">人工工时费</div>
+                            <div class="cost-value">¥{{ workForm.laborCost.toFixed(2) }}</div>
+                        </div>
+                        <div class="cost-item">
+                            <div class="cost-label">材料费用</div>
+                            <div class="cost-value">¥{{ workForm.materialCost.toFixed(2) }}</div>
+                        </div>
+                        <div class="cost-item cost-total">
+                            <div class="cost-label">费用总计</div>
+                            <div class="cost-value">¥{{ (workForm.laborCost + workForm.materialCost).toFixed(2) }}</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 提交 -->
+                <button v-if="selected.repair_status !== 2 && selected.repair_status !== 3"
+                        class="btn-submit" :disabled="submitting" @click="submitWork">
+                    {{ submitting ? '提交中...' : '提交维修工单' }}
+                </button>
+                <div v-else-if="selected.repair_status === 2" style="text-align:center;padding:16px;color:#2e7d32;font-size:16px;font-weight:bold;">
+                    ✅ 工单已完成
+                </div>
+                <div v-else-if="selected.repair_status === 3" style="text-align:center;padding:16px;color:#f9a825;font-size:16px;font-weight:bold;">
+                    ⚠️ 业主不满意，返修中 — 请联系维修代表处理
+                </div>
+            </template>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.prod.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+<script>
+const { createApp, ref, reactive, computed, onMounted } = Vue;
+const base = 'http://127.0.0.1:5000/api/repair';
+
+createApp({
+    setup() {
+        const orderList = ref([]);
+        const searchKey = ref('');
+        const selectedId = ref('');
+        const selected = ref(null);
+        const submitting = ref(false);
+        const materialOptions = ref([]);
+        // 获取当前登录的维修人员姓名
+        const workerName = localStorage.getItem('staffName') || '';
+
+        const statusText = { 0: '待派单', 1: '维修中', 2: '已完成', 3: '返修中' };
+
+        const difficulties = [
+            { key: 'easy',   label: '简单', rate: 50 },
+            { key: 'normal', label: '一般', rate: 80 },
+            { key: 'hard',   label: '困难', rate: 120 },
+            { key: 'expert', label: '复杂', rate: 180 }
+        ];
+
+        const workForm = reactive({
+            repairType: '',
+            description: '',
+            address: '',
+            difficulty: 'normal',
+            hours: 1,
+            laborCost: 80,
+            materials: [],
+            materialCost: 0,
+            photos: []
+        });
+
+        const filteredList = computed(() => {
+            const kw = searchKey.value.trim().toLowerCase();
+            if (!kw) return orderList.value;
+            return orderList.value.filter(o =>
+                (o.repair_id || '').toLowerCase().includes(kw) ||
+                (o.device_name || '').toLowerCase().includes(kw) ||
+                (o.owner_name || '').toLowerCase().includes(kw) ||
+                (o.description || '').toLowerCase().includes(kw)
+            );
+        });
+
+        async function fetchList() {
+            try {
+                // 带 repairman 参数，只获取分配给自己的工单
+                const params = workerName ? { repairman: workerName } : {};
+                const res = await axios.get(base + '/list', { params });
+                orderList.value = res.data.data || [];
+            } catch (e) {
+                console.error('加载工单失败', e);
+            }
+        }
+
+        async function fetchMaterials() {
+            try {
+                const res = await axios.get(base + '/materials');
+                materialOptions.value = res.data.data || [];
+            } catch (e) {
+                console.error('加载材料失败', e);
+            }
+        }
+
+        function selectOrder(order) {
+            selectedId.value = order.repair_id;
+            selected.value = order;
+            // 填充已有数据
+            workForm.repairType = '';
+            workForm.description = order.description || '';
+            workForm.address = '';
+            workForm.difficulty = 'normal';
+            workForm.hours = 1;
+            workForm.laborCost = 80;
+            workForm.materials = [];
+            workForm.materialCost = 0;
+            workForm.photos = [];
+        }
+
+        function setDifficulty(key) {
+            workForm.difficulty = key;
+            calcLabor();
+        }
+
+        function calcLabor() {
+            const rateMap = { easy: 50, normal: 80, hard: 120, expert: 180 };
+            const rate = rateMap[workForm.difficulty] || 80;
+            workForm.laborCost = Math.round(rate * (workForm.hours || 0) * 100) / 100;
+        }
+
+        function addMaterial() {
+            workForm.materials.push({ name: '', customName: '', quantity: 1, unitPrice: 0, subtotal: 0 });
+        }
+
+        function removeMaterial(idx) {
+            workForm.materials.splice(idx, 1);
+            recalcMaterialCost();
+        }
+
+        function onMaterialChange(idx) {
+            const m = workForm.materials[idx];
+            if (m.name === '__custom__') {
+                // 自定义材料：清空单价，等用户手动填写
+                m.customName = '';
+                m.unitPrice = 0;
+                m.subtotal = 0;
+            } else {
+                const found = materialOptions.value.find(o => o.name === m.name);
+                if (found) {
+                    m.unitPrice = found.unitPrice;
+                    m.subtotal = Math.round(found.unitPrice * m.quantity * 100) / 100;
+                }
+            }
+            recalcMaterialCost();
+        }
+
+        function calcMaterial(idx) {
+            const m = workForm.materials[idx];
+            m.subtotal = Math.round(m.unitPrice * (m.quantity || 0) * 100) / 100;
+            recalcMaterialCost();
+        }
+
+        function recalcMaterialCost() {
+            workForm.materialCost = workForm.materials.reduce((sum, m) => sum + (m.subtotal || 0), 0);
+        }
+
+        async function handlePhotoUpload(e) {
+            const files = e.target.files;
+            if (!files.length) return;
+            for (const file of files) {
+                if (file.size > 5 * 1024 * 1024) {
+                    alert(file.name + ' 超过5MB，已跳过');
+                    continue;
+                }
+                try {
+                    const formData = new FormData();
+                    formData.append('file', file);
+                    formData.append('repairId', selectedId.value || 'temp');
+                    const res = await axios.post(base + '/uploadPhoto', formData, {
+                        headers: { 'Content-Type': 'multipart/form-data' }
+                    });
+                    workForm.photos.push({ url: 'http://127.0.0.1:5000' + res.data.data.url });
+                } catch (err) {
+                    alert('上传失败：' + file.name);
+                }
+            }
+            e.target.value = '';
+        }
+
+        function removePhoto(idx) {
+            workForm.photos.splice(idx, 1);
+        }
+
+        async function submitWork() {
+            if (!selected.value) return;
+            if (selected.value.repair_status === 2) return alert('工单已完成，不能重复提交');
+            if (selected.value.repair_status === 3) return alert('工单处于返修状态，不能提交，请联系维修代表处理');
+            if (!workForm.repairType) return alert('请选择工单类型');
+            if (!workForm.description.trim()) return alert('请填写工单描述');
+            submitting.value = true;
+            try {
+                const materials = workForm.materials
+                    .filter(m => m.name && (m.name !== '__custom__' || m.customName))
+                    .map(m => ({
+                        name: m.name === '__custom__' ? m.customName : m.name,
+                        quantity: m.quantity,
+                        unitPrice: m.unitPrice,
+                        subtotal: m.subtotal
+                    }));
+                await axios.put(base + '/submitWork', {
+                    repairId: selected.value.repair_id,
+                    repairType: workForm.repairType,
+                    description: workForm.description,
+                    laborCost: workForm.laborCost,
+                    materialCost: workForm.materialCost,
+                    materials: materials
+                });
+                alert('工单提交成功！');
+                // 更新本地状态为已完成，防止重复提交
+                selected.value.repair_status = 2;
+                fetchList();
+            } catch (e) {
+                alert('提交失败：' + (e.response?.data?.msg || '未知错误'));
+            } finally {
+                submitting.value = false;
+            }
+        }
+
+        function logout() {
+            window.location.href = 'login.html';
+        }
+
+        onMounted(() => {
+            fetchList();
+            fetchMaterials();
+        });
+
+        return {
+            orderList, searchKey, selectedId, selected, submitting,
+            materialOptions, statusText, difficulties, workForm, workerName,
+            filteredList, fetchList, selectOrder,
+            setDifficulty, calcLabor, addMaterial, removeMaterial,
+            onMaterialChange, calcMaterial,
+            handlePhotoUpload, removePhoto, submitWork, logout
+        };
+    }
+}).mount('#app');
+</script>
+</body>
+</html>
