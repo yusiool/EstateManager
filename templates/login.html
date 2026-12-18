@@ -1,0 +1,59 @@
+<main v-if="ready&&!user.id" class="entry">
+  <section class="cover">
+    <div class="brand">
+      <img class="logo" src="/static/logo.svg" alt="" />邻里物业
+    </div>
+    <div class="intro">
+      <small>ESTATE MANAGEMENT</small>
+      <h1>美好社区，轻松管理</h1>
+      <p>一站式物业服务平台</p>
+    </div>
+    <img src="/static/neighborhood.svg" alt="" />
+  </section>
+  <section class="signin">
+    <form @submit.prevent="login()">
+      <h1>欢迎登录</h1>
+      <p>使用你的物业账号进入工作台</p>
+      <div class="switch">
+        <button
+          type="button"
+          v-for="a in ['业主','工作人员']"
+          :class="{on:identity===a}"
+          @click="identity=a"
+        >
+          {{a}}
+        </button>
+      </div>
+      <label
+        >账号<input
+          required
+          v-model.trim="account"
+          autocomplete="username"
+          :placeholder="'请输入'+identity+'账号'"
+      /></label>
+      <label
+        >密码<input
+          required
+          v-model="password"
+          type="password"
+          autocomplete="current-password"
+          placeholder="请输入密码"
+      /></label>
+      <button class="wide" :disabled="busy">登 录</button>
+      <template v-if="user.demo">
+        <div class="divider">演示入口 · 选择角色快速体验</div>
+        <div class="choices">
+          <button
+            type="button"
+            class="soft"
+            v-for="(title,i) in roles"
+            :disabled="busy"
+            @click="login(i)"
+          >
+            {{title}}
+          </button>
+        </div>
+      </template>
+    </form>
+  </section>
+</main>

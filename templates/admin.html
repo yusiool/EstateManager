@@ -1,0 +1,63 @@
+<section class="card" v-if="tab==='业主管理'">
+  <div class="line">
+    <div class="tools">
+      <select v-model="field">
+        <option value="all">全部字段</option>
+        <option value="owner_id">账号</option>
+        <option value="name">姓名</option>
+        <option value="phone">电话</option>
+      </select>
+      <input
+        placeholder="搜索业主"
+        v-model="keyword"
+        @keyup.enter="page=1;refresh()"
+      /><button class="soft" @click="page=1;refresh()">查询</button>
+    </div>
+    <button @click="show('新增业主')">＋ 新增业主</button>
+  </div>
+  <div class="scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>账号</th>
+          <th>姓名</th>
+          <th>电话</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="a in residents.items">
+          <td>{{a.owner_id}}</td>
+          <td>{{a.name}}</td>
+          <td>{{a.phone}}</td>
+          <td>
+            <button
+              class="soft"
+              @click="show('编辑业主',{...a,ownerId:a.owner_id})"
+            >
+              编辑
+            </button>
+            <button
+              class="danger"
+              @click="act('删除业主','delete','admin/delOwner',{ownerId:a.owner_id})"
+            >
+              删除
+            </button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="line">
+    <p>共 {{residents.total}} 位业主</p>
+    <div class="tools">
+      <button :disabled="page<=1" @click="page--;refresh()">上一页</button
+      >{{page}}<button
+        :disabled="page*12>=residents.total"
+        @click="page++;refresh()"
+      >
+        下一页
+      </button>
+    </div>
+  </div>
+</section>

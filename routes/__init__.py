@@ -5,7 +5,16 @@ from functools import wraps
 from secrets import token_hex
 
 import pyodbc
-from flask import Blueprint, Flask, g, jsonify, request, send_from_directory, session
+from flask import (
+    Blueprint,
+    Flask,
+    g,
+    jsonify,
+    render_template,
+    request,
+    send_from_directory,
+    session,
+)
 from flask.json.provider import DefaultJSONProvider
 from werkzeug.exceptions import BadRequest, Forbidden, HTTPException, Unauthorized
 
@@ -53,7 +62,14 @@ class JSON(DefaultJSONProvider):
 def create_app():
     from routes import admin, auth, owner, repair, staff_water_elec  # noqa: F401
 
-    app = Flask(__name__, static_folder=str(ROOT / "static"))
+    app = Flask(
+        __name__,
+        static_folder=str(ROOT / "static"),
+        template_folder=str(ROOT / "templates"),
+    )
+    # Leave Vue interpolation intact when composing shared templates.
+    app.jinja_env.variable_start_string = "<%="
+    app.jinja_env.variable_end_string = "%>"
     app.json = JSON(app)
     app.config.update(
         SECRET_KEY=os.getenv("SECRET_KEY") or token_hex(32),
@@ -65,7 +81,7 @@ def create_app():
     @app.get("/")
     @app.get("/<page>.html")
     def home(page=None):
-        return send_from_directory(ROOT, "index.html")
+        return render_template("index.html")
 
     @app.get("/vendor/<name>")
     def vendor(name):

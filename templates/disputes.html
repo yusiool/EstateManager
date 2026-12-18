@@ -1,0 +1,22 @@
+<section class="card" v-if="tab==='费用疑问'">
+  <div class="record" v-for="d in disputes">
+    <div class="line">
+      <b>{{ym(d.bill_month)}} · {{d.house_id}} · {{labels[d.dispute_type]}}</b
+      ><em :class="{warn:!d.status}">{{d.status?'已处理':'待处理'}}</em>
+    </div>
+    <small
+      >{{time(d.create_time)}}　{{d.bill_id}}　{{d.name}} {{d.phone}}</small
+    >
+    <p>{{d.dispute_content}}</p>
+    <div v-if="d.status">
+      {{d.handled_by}} · {{time(d.handled_time)}}　{{d.result_note}}
+    </div>
+    <button
+      v-else-if="!owner"
+      @click="show('处理疑问',{...d,disputeId:d.dispute_id})"
+    >
+      处理
+    </button>
+  </div>
+  <p v-if="!disputes.length">暂无费用疑问</p>
+</section>

@@ -1,0 +1,274 @@
+<div class="overlay" v-if="modal" @click.self="close">
+  <form class="dialog" @keydown.esc="close" @submit.prevent="save">
+    <div class="line">
+      <h2>{{modal}}</h2>
+      <button type="button" class="link" @click="close">关闭</button>
+    </div>
+    <template v-if="modal==='缴费'"
+      ><p>{{f.house_id}} · {{ym(f.bill_month)}} · 待缴 {{money(f.max)}}</p>
+      <label
+        >支付方式<select v-model="f.payMethod">
+          <option v-for="(name,k) in methods" :value="k">{{name}}</option>
+        </select></label
+      >
+      <p>
+        钱包余额 {{money(wallet.balance)}} · 仅模拟记账，无真实扣款
+      </p></template
+    >
+    <label v-if="['缴费','模拟充值'].includes(modal)"
+      >金额（元）<input
+        type="number"
+        v-model="f.amount"
+        min="0.01"
+        :max="f.max"
+        step="0.01"
+        required
+    /></label>
+    <template v-if="modal.endsWith('业主')">
+      <label
+        >账号<input
+          v-model="f.ownerId"
+          required
+          maxlength="20"
+          :disabled="!!f.owner_id"
+      /></label>
+      <label>姓名<input v-model="f.name" required maxlength="50" /></label
+      ><label
+        >联系电话<input required v-model="f.phone" maxlength="20"
+      /></label>
+      <label
+        >登录密码<input
+          type="password"
+          autocomplete="new-password"
+          v-model="f.password"
+          :required="!f.owner_id"
+          :placeholder="f.owner_id?'留空保持原密码':'至少 6 位'"
+          minlength="6" /></label
+    ></template>
+    <template v-if="modal==='账单疑问'"
+      ><p>{{f.house_id}} · {{ym(f.bill_month)}}</p>
+      <label
+        >费用类型<select v-model="f.disputeType" required>
+          <option v-for="k in kinds(f)" :value="k">
+            {{labels[k]}} {{money(f[k+'_fee'])}}
+          </option>
+        </select></label
+      >
+      <label
+        >疑问内容<textarea
+          v-model="f.disputeContent"
+          maxlength="1000"
+          required
+        ></textarea></label
+    ></template>
+    <template v-if="modal==='处理疑问'"
+      ><p>{{f.house_id}} · {{ym(f.bill_month)}} · {{labels[f.dispute_type]}}</p>
+      <p>{{f.dispute_content}}</p>
+      <label v-if="['water','elec'].includes(f.dispute_type)"
+        >修正累计读数（核实无误请留空）<input
+          type="number"
+          min="0"
+          step=".01"
+          v-model="f.reading"
+      /></label>
+      <label
+        >处理结果<textarea
+          v-model="f.resultNote"
+          required
+          maxlength="500"
+        ></textarea></label
+    ></template>
+    <template v-if="modal==='复核读数'"
+      ><p>{{f.house_id}} · {{ym(f.bill_month)}} · {{f.used}}{{unit}}</p>
+      <p>{{f.name}} {{f.phone}}　{{f.staff_name}} {{time(f.handled_time)}}</p>
+      <label
+        >处理方式<select v-model="f.action">
+          <option value="contactOwner">已联系业主，保留异常</option>
+          <option value="approveAbnormal">确认读数无误，通过审批</option>
+        </select></label
+      >
+      <label
+        >备注<textarea
+          v-model="f.note"
+          maxlength="500"
+          required
+        ></textarea></label
+    ></template>
+    <label v-if="modal==='调整物业费'"
+      >{{f.house_id}} · {{ym(f.bill_month)}} · 新金额<input
+        type="number"
+        min="0.01"
+        step="0.01"
+        required
+        v-model="f.propertyFee"
+    /></label>
+    <template v-if="modal==='提交报修'">
+      <label
+        >房屋<select required v-model="f.houseId">
+          <option v-for="h in info.houses" :value="h.house_id">
+            {{h.house_no}}
+          </option>
+        </select></label
+      >
+      <label
+        >设备或服务<input
+          list="services"
+          v-model="f.deviceName"
+          maxlength="100"
+          placeholder="选择服务或输入设备"
+          required
+      /></label>
+      <label
+        >故障描述<textarea
+          v-model="f.desc"
+          maxlength="1000"
+          required
+        ></textarea>
+      </label>
+      <label
+        >预估费用（可选）<input
+          type="number"
+          min="0"
+          step="0.01"
+          v-model="f.cost"
+      /></label>
+      <label>预约日期<input type="date" v-model="f.scheduledDate" /></label
+    ></template>
+    <datalist id="services">
+      <option v-for="s in services" :value="s[0]">{{s[1]}}</option>
+    </datalist>
+    <label v-if="modal==='指派维修'"
+      >维修人员<select required v-model="f.workerId">
+        <option v-for="w in workers" :value="w.staff_id">
+          {{w.staff_name}} · {{w.staff_id}}
+        </option>
+      </select></label
+    >
+    <label v-if="modal==='投诉并申请返修'"
+      >原因<textarea required v-model="f.reason" maxlength="500"></textarea>
+    </label>
+    <template v-if="['工单详情','提交完工'].includes(modal)">
+      <p>{{f.house_id}} · {{f.owner_name}} {{f.owner_phone}}</p>
+      <b>{{f.device_name}}　{{states[f.repair_status]}}</b>
+      <p>{{f.original}}</p>
+      <p v-if="f.estimate">预估 {{money(f.estimate)}}</p>
+      <p v-if="f.parent_id">原工单 {{f.parent_id}}</p>
+      <p v-if="f.complaint_reason">返修原因 {{f.complaint_reason}}</p>
+      <template v-if="modal==='提交完工'">
+        <label
+          >维修类别<input
+            list="services"
+            v-model="f.repairType"
+            required
+            maxlength="50" /></label
+        ><label>维修地址<input maxlength="200" v-model="f.address" /></label>
+        <label
+          >处理记录<textarea
+            v-model="f.description"
+            maxlength="1000"
+            required
+          ></textarea>
+        </label>
+        <div class="line">
+          <label
+            >难度<select v-model="f.difficulty">
+              <option v-for="(v,k) in catalog.rates" :value="k">
+                {{k}} · {{v}} 元/时
+              </option>
+            </select></label
+          >
+          <label
+            >工时<input
+              type="number"
+              required
+              min="0.01"
+              max="999.99"
+              step="0.01"
+              v-model="f.hours"
+          /></label>
+        </div>
+        <datalist id="materials">
+          <option v-for="(price,k) in catalog.materials" :value="k">
+            {{money(price)}}
+          </option>
+        </datalist>
+        <div v-for="(m,i) in f.materials" class="material">
+          <input
+            list="materials"
+            v-model="m.name"
+            @input="m.unitPrice=catalog.materials[$event.target.value]??0"
+            required
+            placeholder="选择或输入材料"
+          />
+          <input
+            type="number"
+            title="数量"
+            required
+            min="1"
+            step="1"
+            v-model="m.quantity"
+          />
+          <input
+            type="number"
+            title="单价"
+            required
+            min="0"
+            step=".01"
+            v-model="m.unitPrice"
+            :disabled="Object.hasOwn(catalog.materials,m.name)"
+          />
+          <button type="button" class="soft" @click="f.materials.splice(i,1)">
+            ×
+          </button>
+        </div>
+        <button
+          class="soft"
+          type="button"
+          @click="f.materials.push({name:'',quantity:1,unitPrice:0})"
+        >
+          ＋ 材料 · 数量 · 单价
+        </button>
+        <p>人工及材料合计 {{money(workTotal)}}</p>
+        <label
+          >上传维修照片（即时保存，单张不超过 5 MB）<input
+            type="file"
+            accept="image/png,image/jpeg"
+            multiple
+            @change="upload"
+        /></label>
+      </template>
+      <template v-else>
+        <p>{{f.repair_type}} {{f.address}} {{f.work_note}}</p>
+        <div v-if="f.work_note">
+          {{f.difficulty}} · {{f.work_hours}} 小时 · 人工
+          {{money(f.labor_cost)}}
+        </div>
+        <div v-for="m in f.materials">
+          {{m.name}} × {{m.quantity}}　{{money(m.subtotal)}}
+        </div>
+        <p>
+          材料 {{money(f.material_cost)}}　合计
+          {{money(f.cost)}}　{{f.bill_id?payStates[f.pay_status]:'尚未结算'}}
+        </p></template
+      >
+      <div class="tools">
+        <div v-for="url in f.photos">
+          <a :href="url" target="_blank"
+            ><img width="100" :src="url" alt="维修照片"
+          /></a>
+          <button
+            type="button"
+            v-if="modal==='提交完工'"
+            class="link"
+            @click="removePhoto(url)"
+          >
+            移除
+          </button>
+        </div>
+      </div></template
+    >
+    <button v-if="modal!=='工单详情'" class="wide" :disabled="busy">
+      确认{{modal}}
+    </button>
+  </form>
+</div>

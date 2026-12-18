@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="/static/logo.svg" />
+    <title>邻里 · 物业管理</title>
+    <link rel="stylesheet" href="/static/style.css" />
+    <script defer src="/vendor/vue.js"></script>
+    <script defer src="/vendor/axios.js"></script>
+    <script type="module" src="/static/app.js"></script>
+  </head>
+  <body>
+    <div id="app" v-cloak>
+      <div
+        v-if="message"
+        class="toast"
+        :class="{error}"
+        role="status"
+        @click="message=''"
+      >
+        {{ message }}
+      </div>
+      {% include 'login.html' %}
+      <div class="loading" v-else-if="!ready||initializing">
+        正在加载工作台…
+      </div>
+      <div v-else-if="user.id" class="layout">
+        <aside>
+          <div class="brand">
+            <img class="logo" src="/static/logo.svg" alt="" />邻里物业
+          </div>
+          <div class="profile">
+            <span class="avatar">{{user.name?.[0]}}</span>
+            <div>
+              <b>{{user.name}}</b><small>{{roleName}} · {{user.id}}</small>
+            </div>
+            <button
+              @click="logout"
+              class="quiet"
+              title="退出登录"
+              aria-label="退出登录"
+            >
+              <ui-icon name="退出"></ui-icon>
+            </button>
+          </div>
+          <nav>
+            <small>服务菜单</small
+            ><button v-for="p in menu" :class="{on:tab===p}" @click="go(p)">
+              <ui-icon :name="p"></ui-icon>{{p}}
+            </button>
+          </nav>
+        </aside>
+        <main class="page">
+          <header>
+            <h1>{{tab}}</h1>
+            <div class="tools">
+              <small>{{today}}</small><em v-if="user.demo">演示环境</em
+              ><button
+                class="quiet"
+                @click="refresh"
+                title="刷新"
+                aria-label="刷新"
+              >
+                <ui-icon name="刷新"></ui-icon>
+              </button>
+            </div>
+          </header>
+          {% include 'dashboard.html' %} {% include 'billing.html' %} {% include
+          'admin.html' %} {% include 'repairs.html' %} {% include
+          'disputes.html' %} {% include 'meters.html' %}
+        </main>
+      </div>
+      {% include 'dialogs.html' %}
+    </div>
+  </body>
+</html>

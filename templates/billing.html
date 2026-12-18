@@ -1,0 +1,124 @@
+<section v-if="owner&&['我的账单','我的首页'].includes(tab)" class="card">
+  <div class="line">
+    <h2>{{tab==='我的首页'?'近期账单':'账单明细'}}</h2>
+    <button v-if="tab==='我的首页'" class="link" @click="go('我的账单')">
+      查看全部 →
+    </button>
+    <div v-else class="tools">
+      <select v-model="filterHouse">
+        <option value="">全部房屋</option>
+        <option v-for="h in info.houses">{{h.house_id}}</option>
+      </select>
+      <select v-model="billFilter">
+        <option value="">全部状态</option>
+        <option v-for="(s,i) in payStates" :value="i">{{s}}</option>
+      </select>
+    </div>
+  </div>
+  <div class="scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>月份</th><th v-if="tab==='我的账单'">账单编号</th>
+          <th>房屋</th>
+          <th>费用明细</th>
+          <th>总额</th>
+          <th>已缴</th>
+          <th>截止日期</th>
+          <th>状态</th>
+          <th v-if="tab==='我的账单'">最近支付</th><th>操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="b in visibleBills" :key="b.bill_id">
+          <td :title="b.bill_id">{{ym(b.bill_month)}}</td>
+          <td v-if="tab==='我的账单'">{{b.bill_id}}</td><td>{{b.house_id}}</td>
+          <td>
+            <div v-for="k in kinds(b)">
+              {{labels[k]}} {{money(b[k+'_fee'])}}
+              {{b[k+'_status']?'待复核':''}}
+            </div>
+          </td>
+          <td>{{money(b.total_fee)}}</td>
+          <td>{{money(b.paid_amount)}}</td>
+          <td>{{b.due_date}}</td>
+          <td>
+            <em :class="{warn:b.pay_status!==2}"
+              >{{payStates[b.pay_status]}}</em
+            >
+          </td>
+          <td v-if="tab==='我的账单'">
+            <span>{{methods[b.pay_method] || '—'}}</span></td>
+          <td><button v-if="b.pay_status!==2"  @click="openPay(b)">缴费</button
+            ><button
+              class="link"
+              @click="show('账单疑问',{...b,disputeType:kinds(b)[0]})"
+            >
+              有疑问
+            </button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p v-if="!visibleBills.length">暂无匹配账单</p>
+</section>
+<template v-if="tab==='钱包流水'">
+  <section class="card line">
+    <div>
+      <p>可用余额 · {{info.name}} · {{info.phone}}</p>
+      <h1>{{money(wallet.balance)}}</h1>
+    </div>
+    <button v-if="user.demo" @click="show('模拟充值',{requestId:uuid()})">
+      模拟充值
+    </button>
+  </section>
+  <section class="card">
+    <h2>钱包变动</h2>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>时间</th>
+            <th>项目</th>
+            <th>变动金额</th>
+            <th>变动后余额</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="t in wallet.entries">
+            <td>{{time(t.created_at)}}</td>
+            <td>{{t.bill_id||'模拟充值'}}</td>
+            <td>{{money(t.amount)}}</td>
+            <td>{{money(t.balance)}}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p v-if="!wallet.entries?.length">暂无钱包变动</p>
+  </section>
+  <section class="card">
+    <h2>缴费记录</h2>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>时间</th>
+            <th>账单</th>
+            <th>支付方式</th>
+            <th>实付</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="t in wallet.payments">
+            <td>{{time(t.pay_time)}}</td>
+            <td>{{t.bill_id}}</td>
+            <td>{{Object.values(methods)[t.pay_method-1]}}</td>
+            <td>{{money(t.pay_amount)}}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p v-if="!wallet.payments?.length">暂无缴费记录</p>
+  </section>
+</template>

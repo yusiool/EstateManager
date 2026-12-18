@@ -1,0 +1,68 @@
+<template v-if="owner && tab==='我的首页'">
+  <section class="welcome">
+    <div>
+      <h2>你好，{{user.name}}</h2>
+      <p>
+        <ui-icon name="位置"></ui-icon>{{selectedHouse?.house_no ||
+        '暂无绑定房屋'}}<span v-if="selectedHouse">
+          · {{selectedHouse.area}} ㎡</span
+        >
+      </p>
+      <select v-if="info.houses?.length>1" v-model="house">
+        <option v-for="h in info.houses" :value="h.house_id">
+          {{h.house_id}}
+        </option>
+      </select>
+      <div class="tools">
+        <button @click="go('我的账单')">
+          去缴费 <ui-icon name="右"></ui-icon></button
+        ><button class="secondary" @click="report">
+          <ui-icon name="添加"></ui-icon>提交报修
+        </button>
+      </div>
+    </div>
+    <img src="/static/neighborhood.svg" alt="" />
+  </section>
+  <div class="stats">
+    <button
+      v-for="s in [['我的账单','待缴费用',money(due)],['钱包流水','钱包余额',money(wallet.balance)],['维修工单','处理中工单',orders.filter(o=>o.repair_status<2).length+' 单']]"
+      @click="go(s[0])"
+    >
+      <span class="tile"><ui-icon :name="s[0]"></ui-icon></span>
+      <div>{{s[1]}}<strong>{{s[2]}}</strong></div>
+      <ui-icon name="右"></ui-icon>
+    </button>
+  </div>
+  <div class="split">
+    <section class="card">
+      <div class="line">
+        <h2>费用趋势</h2>
+        <small>近 6 个月 · 元</small>
+      </div>
+      <div class="chart">
+        <div v-for="pt in trend">
+          <small>{{pt.value.toFixed(1)}}</small
+          ><i :style="{height:pt.height+'%'}"></i><span>{{pt.label}}</span>
+        </div>
+      </div>
+    </section>
+    <section class="card">
+      <div class="line">
+        <h2>费用构成</h2>
+        <small>近 6 个月</small>
+      </div>
+      <div class="breakdown">
+        <div class="ring" :style="{background:ring}">
+          <div><small>合计 / 元</small><b>{{totalCost.toFixed(2)}}</b></div>
+        </div>
+        <div class="legend">
+          <div v-for="(v,k) in costs">
+            <i :style="{background:colors[k]}"></i>{{labels[k]}}<b
+              >{{money(v)}}</b
+            >
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</template>

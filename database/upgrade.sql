@@ -27,6 +27,11 @@ IF OBJECT_ID('wallet_entry') IS NULL
         amount decimal(10,2) NOT NULL,balance decimal(12,2) NOT NULL,bill_id varchar(36) REFERENCES bill,
         created_at datetime2 NOT NULL DEFAULT SYSDATETIME());
 GO
+-- Only assign old name-based jobs when the name identifies exactly one worker.
+UPDATE r SET worker_id=s.id
+FROM repair r JOIN (SELECT staff_name,MIN(staff_id) id FROM staff WHERE role_type='05'
+    GROUP BY staff_name HAVING COUNT(*)=1) s ON s.staff_name=r.repairman
+WHERE r.worker_id IS NULL AND r.repairman IS NOT NULL;
 IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE name='ux_monthly_charge')
     CREATE UNIQUE INDEX ux_monthly_charge ON bill(house_id,bill_month,fee_kind)
     WHERE fee_kind IS NOT NULL AND repair_id IS NULL;

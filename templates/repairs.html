@@ -1,0 +1,77 @@
+<section class="card" v-if="tab==='维修工单'">
+  <div class="line">
+    <div class="tools">
+      <input v-model="search" placeholder="工单号、房屋、设备或业主" /><select
+        v-model="status"
+      >
+        <option value="">全部工单</option>
+        <option v-for="(s,i) in states" :value="i">{{s}}</option>
+      </select>
+    </div>
+    <button v-if="owner" @click="report">＋ 提交报修</button>
+  </div>
+  <div v-for="r in filteredOrders" :key="r.repair_id" class="record">
+    <div class="line">
+      <b>{{r.house_id}}　{{r.device_name}} <em v-if="r.parent_id">返修</em></b
+      ><em :class="{warn:r.repair_status!==2}"
+        >{{states[r.repair_status]}} {{r.owner_satisfaction?'· 满意':''}}</em
+      >
+    </div>
+    <p>{{r.description}}</p>
+    <small
+      >{{time(r.apply_time)}}　{{r.repair_id}}　{{r.repairman||'尚未委派'}}　<span v-if="r.scheduled_date">预约 {{r.scheduled_date}}</span></small
+    >
+    <div class="tools">
+      <button class="soft" @click="detail(r)">工单详情</button>
+      <template v-if="owner"
+        ><button
+          v-if="r.repair_status===0&&!r.parent_id"
+          class="danger"
+          @click="act('撤销报修','delete','owner/delRepair',{repairId:r.repair_id})"
+        >
+          撤销
+        </button>
+        <template v-if="r.repair_status===2&&!r.owner_satisfaction"
+          ><button
+            @click="act('满意并确认费用 '+money(r.cost),'put','owner/repair/satisfy',{repairId:r.repair_id})"
+          >
+            满意 · 确认 {{money(r.cost)}}</button
+          ><button
+            class="danger"
+            @click="show('投诉并申请返修',{repairId:r.repair_id})"
+          >
+            不满意 / 返修
+          </button></template
+        ></template
+      >
+      <template v-if="role==='manager'"
+        ><button
+          v-if="!r.repair_status"
+          @click="show('指派维修',{repairId:r.repair_id})"
+        >
+          委派
+        </button>
+        <button
+          v-if="r.repair_status===1"
+          @click="act('取消委派','put','repair/cancelAssign',{repairId:r.repair_id})"
+        >
+          取消委派
+        </button>
+        <button
+          v-if="r.repair_status===2&&r.owner_satisfaction"
+          :disabled="!!r.cost&&r.pay_status!==2"
+          @click="act('归档','delete','repair/clearRepair',{repairId:r.repair_id})"
+        >
+          {{r.cost&&r.pay_status!==2?'未结清':'归档'}}
+        </button></template
+      >
+      <button
+        v-if="role==='worker'&&r.repair_status===1"
+        @click="detail(r,true)"
+      >
+        填写维修结果
+      </button>
+    </div>
+  </div>
+  <p v-if="!filteredOrders.length">暂无匹配工单</p>
+</section>

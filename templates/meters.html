@@ -1,0 +1,148 @@
+<section v-if="['抄表出账','物业费','异常记录'].includes(tab)" class="card">
+  <div class="tools">
+    <select v-model="filterHouse" @change="refresh">
+      <option value="">全部房屋</option>
+      <option v-for="h in (owner?info.houses:houses)">{{h.house_id}}</option>
+    </select>
+    <input type="month" v-model="month" :max="thisMonth" @change="refresh" />
+    <select v-if="owner" v-model="kind" @change="refresh">
+      <option value="">全部类型</option>
+      <option value="water">水费</option>
+      <option value="elec">电费</option>
+    </select>
+    <button class="soft" @click="month='';filterHouse='';kind='';refresh()">
+      全部记录
+    </button>
+  </div>
+  <template v-if="tab==='抄表出账'">
+    <h2>{{meterTitle}}表录入</h2>
+    <p v-if="!filterHouse||!month">选择房屋和月份后可录入表值或生成账单。</p>
+    <template v-else
+      ><p>
+        上月读数 {{meter.previous??'暂无'}} · 本月读数
+        {{meter.current??'未抄表'}} · 本月用量
+        {{meter.current!=null||reading!==''?((meter.current??reading)-(meter.previous||0)).toFixed(2):'—'}}
+        {{unit}}
+      </p>
+      <div class="tools" v-if="meter.current==null">
+        <button v-if="user.demo" class="soft" @click="readMeter">
+          模拟读取{{meterTitle}}表
+        </button>
+        <input
+          type="number"
+          placeholder="本月累计读数"
+          min="0"
+          step=".01"
+          v-model="reading"
+        />
+        <button
+          :disabled="reading===''||busy"
+          @click="act('保存读数 '+reading,'post','staff/'+role+'Input',{...params,[role+'Meter']:reading})"
+        >
+          保存读数
+        </button>
+      </div>
+      <button
+        v-else
+        :disabled="busy"
+        @click="act('出账','post','staff/generate'+(role==='water'?'Water':'Elec')+'Bill',params)"
+      >
+        生成{{meterTitle}}费账单
+      </button></template
+    ></template
+  >
+  <template v-if="tab==='物业费'"
+    ><h2>按面积批量计费</h2>
+    <p>按所选月份为全部已绑定房屋生成独立物业费账单。已出账房屋自动跳过。</p>
+    <div class="tools">
+      <input type="number" min=".01" step=".01" v-model="rate" />元 / ㎡<button
+        :disabled="!month||busy"
+        @click="act('按每平方米 '+rate+' 元为 '+month+' 全部房屋出账','post','staff/batchPropertyFee',{month:params.month,ratePerSqm:rate})"
+      >
+        批量出账
+      </button>
+    </div></template
+  >
+</section>
+<section class="card" v-if="['抄表出账','异常记录'].includes(tab)">
+  <h2>{{owner?'待复核记录':meterTitle+'表记录'}}</h2>
+  <div class="scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>月份</th>
+          <th>房屋</th>
+          <th v-if="!owner">上月读数</th>
+          <th>本月读数</th>
+          <th>用量</th>
+          <th>状态</th>
+          <th>备注</th>
+          <th v-if="!owner">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="a in usage">
+          <td>{{ym(a.bill_month)}}</td>
+          <td>{{a.house_id}}</td>
+          <td v-if="!owner">{{a.prev_meter??'—'}}</td>
+          <td>{{a.reading}}</td>
+          <td>
+            {{a.used}} {{a.unit||unit}}<small v-if="owner">
+              · {{money(a.fee)}}</small
+            >
+          </td>
+          <td>
+            <em :class="{warn:a.abnormal}"
+              >{{a.abnormal?(a.status===1?'已联系':'待复核'):'正常'}}</em
+            >
+          </td>
+          <td>{{a.staff_name}} {{a.note||'—'}}</td>
+          <td v-if="!owner">
+            <button
+              v-if="a.abnormal"
+              @click="show('复核读数',{...a,usageId:a.usage_id,action:'contactOwner'})"
+            >
+              复核
+            </button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p v-if="!usage.length">暂无记录</p>
+</section>
+<section class="card" v-if="tab==='物业费'">
+  <h2>物业费明细</h2>
+  <div class="scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>月份</th>
+          <th>房屋</th>
+          <th>业主</th>
+          <th>物业费</th>
+          <th>状态</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="b in fees">
+          <td>{{ym(b.bill_month)}}</td>
+          <td>{{b.house_id}}</td>
+          <td>{{b.name}}</td>
+          <td>{{money(b.property_fee)}}</td>
+          <td>{{payStates[b.pay_status]}}</td>
+          <td>
+            <button
+              :disabled="!!b.pay_status"
+              @click="show('调整物业费',{...b,billId:b.bill_id,propertyFee:b.property_fee})"
+            >
+              修改
+            </button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p v-if="!fees.length">暂无记录</p>
+</section>
