@@ -1,100 +1,55 @@
-# 物业管理系统（EstateManager）
+# 邻里物业 · EstateManager
 
-基于 Flask、SQL Server 与 Vue 3 的住宅小区物业管理系统，采用 B/S 架构，面向业主、物业工作人员和管理员提供统一业务入口。
+面向住宅小区的物业管理课程设计。Vue 3 与 Flask 共用一个站点，SQL Server 保存房屋关系、读数、账单、钱包和维修工单。
 
-## 开发团队
+开发团队　赵紫超 · 贺子安 · 王璐
 
-- 赵紫超
-- 贺子安
-- 王璐
+[设计思路与流程图](doc/design.md) · [接口与旧版迁移](doc/api.md) · [数据库升级](database/README.md) · [协作方式](CONTRIBUTING.md) · [验收脚本](doc/verification.md) · [原始需求](doc/需求规格说明书.md)
 
-## 功能概览
+## 本地启动
 
-| 角色 / 模块 | 主要功能 |
-| --- | --- |
-| 管理员 | 业主信息新增、查询、修改与删除 |
-| 业主 | 维修申请与撤销、维修评价与投诉、账单查询与缴费、账单疑惑反馈、异常水电用量查询 |
-| 水费代表 / 电费代表 | 水电表读数录入、用量与异常审核、账单生成、疑惑工单处理、物业费维护 |
-| 维修代表 | 维修工单查询、委派与取消委派、费用填写与工单清理 |
-| 普通维修人员 | 工单处理、维修照片上传、维修结果与材料费用提交 |
-
-## 技术栈
-
-- 后端：Python、Flask、Flask-Cors、pyodbc
-- 数据库：Microsoft SQL Server（ODBC Driver 17 for SQL Server）
-- 前端：HTML、Vue 3、Axios（通过 CDN 引入）
-
-## 项目结构
-
-```text
-.
-├─ app.py                       # Flask 应用入口
-├─ config.py                    # 环境变量配置与数据库连接串
-├─ init_tables.sql              # 功能扩展：新增表与字段
-├─ requirements.txt             # Python 依赖
-├─ login.html                   # 统一登录页
-├─ *子系统.html                 # 各角色前端页面
-├─ doc/需求规格说明书.md        # 需求规格说明书
-├─ routes/                      # 各业务模块 API（Blueprint）
-├─ utils/                       # 数据库连接等公共工具
-└─ uploads/                     # 维修照片等运行时上传文件（不入库）
-```
-
-## 本地运行
-
-### 1. 安装依赖
-
-要求 Python 3.8+。
+以下步骤在 Windows、Python 3.8.6、Node 22、ODBC Driver 17 和 SQL Server Express 上验证。首次运行默认连接本机 `.\SQLEXPRESS`，使用 Windows 集成身份。账号需要创建演示库的权限。其他实例请参考 [.env.example](.env.example)。
 
 ```powershell
+git fetch origin
+git switch codex/estate-workflows
 python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+npm.cmd ci --ignore-scripts
+.\.venv\Scripts\python.exe setup_db.py
+.\.venv\Scripts\python.exe app.py
 ```
 
-### 2. 配置数据库
+打开 [物业系统](http://127.0.0.1:5000/)。以后直接运行最后一条命令。Vue 和 Axios 从本地依赖加载。旧版的 8000 静态服务已停用，访问 Flask 上的旧 HTML 地址仍会进入统一工作台。
 
-1. 准备 SQL Server 中的 `propertyManagement` 数据库。仓库中的 `init_tables.sql` 是扩展初始化脚本，假定基础表、基础字段、存储过程及初始数据已存在；首次部署需先准备好基础数据库，再在目标库中执行该脚本。
-2. 复制环境变量模板并填入实际的数据库密码：
+**已有本地配置时先核对 DB_NAME。** 若之前的 `.env` 指向业务库，可在当前 PowerShell 窗口执行 `$env:DB_NAME='EstateManagerDemo'` 后再初始化和启动。保留原有登录方式，确认该登录有演示库权限。
 
-   ```powershell
-   Copy-Item .env.example .env
-   ```
+## 六种角色
 
-3. 按需修改 `.env` 中的 `DB_SERVER`、`DB_NAME`、`DB_USER`、`DB_PASSWORD` 和 `DB_DRIVER`。`.env` 已被忽略，不会被提交到 Git。
+演示库提供快速体验入口。也可手动登录，演示密码为 `estate2026`。点右上角退出图标或侧栏底部按钮切换角色。多个标签共享登录状态，同时演示多角色请使用不同浏览器会话。
 
-### 3. 启动后端
-
-```powershell
-python app.py
-```
-
-后端默认监听 `http://127.0.0.1:5000`。
-
-### 4. 打开前端
-
-在项目根目录启动一个静态文件服务（另开一个终端）：
-
-```powershell
-python -m http.server 8000
-```
-
-然后访问 `http://127.0.0.1:8000/login.html`。各前端页面默认请求 `http://127.0.0.1:5000` 的后端接口。
-
-## 环境变量
-
-| 变量 | 默认值 | 说明 |
+| 身份 | 演示账号 | 可以体验的功能 |
 | --- | --- | --- |
-| `DB_SERVER` | `HZA\SQLEXPRESS` | SQL Server 实例 |
-| `DB_NAME` | `propertyManagement` | 数据库名 |
-| `DB_USER` | `sa` | 数据库登录账号 |
-| `DB_PASSWORD` | 无，必须配置 | 数据库登录密码 |
-| `DB_DRIVER` | `ODBC Driver 17 for SQL Server` | ODBC 驱动名称 |
+| 业主 | O01、O02、O03 | 首页统计、报修、评价和返修、缴费、钱包与费用疑问 |
+| 管理员 | S01 | 业主分页、查询、增删改 |
+| 水费代表 | S02 | 水表录入、复核、出账和物业费 |
+| 电费代表 | S03 | 电表录入、复核、出账和物业费 |
+| 维修代表 | S04 | 委派、取消、维修费疑问、归档 |
+| 维修人员 | S05 | 工时、材料、照片和完工记录 |
 
-## 协作约定
+初始数据包括三套房、六个月的历史读数、各月独立费项与三张工单。演示库的操作会保存在本机，重启不会清空。测试用例只写入独立的 `EstateManagerTests`。
 
-- 首次克隆后设置自己的提交身份：`git config user.name "你的姓名"`、`git config user.email "你的 GitHub 邮箱"`。
-- `main` 分支保持可运行；新功能或修复从 `main` 拉出 `feature/<功能名>` 或 `fix/<问题名>` 分支开发。
-- 提交前确认未包含 `.env`、`uploads/` 上传文件、Python 缓存和本地 IDE 配置。
-- 通过 Pull Request 合并到 `main`，提交信息简明说明改动目的。
-- 公共配置写入 `.env.example`，真实凭据只放在本地 `.env` 或部署环境变量中。
+## 提交前验证
+
+```powershell
+python -B -m tests.check_ui
+python -B -m unittest discover -s tests -v
+```
+
+第一条检查页面组合、Vue 模板、脚本语法和静态资源。第二条使用真实 SQL Server 测试事务、并发与业务流程。请使用已安装项目依赖的 Python 环境。
+
+## 使用边界
+
+本项目用于本地教学演示。微信、支付宝、现金是本地记账选项，模拟读表和充值只在演示或测试库开放。没有接入第三方支付、退款或智能表设备。旧版浏览器中的钱包记录不会自动进入数据库。已有缴费的账单和涉及后续月份的读数变更会阻止自动改账，需人工复核。
+
+开发服务器监听本机地址。部署前需另行配置固定的 `SECRET_KEY`、正式运行环境与业务对账流程。不要提交实际的环境文件、数据库备份、照片或运行日志。
