@@ -11,8 +11,8 @@
 以下步骤在 Windows、Python 3.8.6、Node 22、ODBC Driver 17 和 SQL Server Express 上验证。首次运行默认连接本机 `.\SQLEXPRESS`，使用 Windows 集成身份。账号需要创建演示库的权限。其他实例请参考 [.env.example](.env.example)。
 
 ```powershell
-git fetch origin
-git switch codex/estate-workflows
+git switch main
+git pull --ff-only origin main
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 npm.cmd ci --ignore-scripts

@@ -1,6 +1,6 @@
 # 团队协作指南
 
-先按 [README](README.md) 启动，阅读 [设计决策](doc/design.md) 和 [接口约定](doc/api.md)。这一轮的集成分支为 `codex/estate-workflows`。合并前从该分支开始协作，合并后从最新 `main` 开始。
+先按 [README](README.md) 启动，阅读 [设计决策](doc/design.md) 和 [接口约定](doc/api.md)。团队统一从最新的 `main` 开始协作。已有开发分支的成员请先保存自己的改动，再切换分支。
 
 ## 并行开发建议
 
@@ -17,7 +17,7 @@
 
 ```powershell
 git fetch origin
-git switch -c feature/meter-review origin/codex/estate-workflows
+git switch -c feature/meter-review origin/main
 git status --short
 ```
 
