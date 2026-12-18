@@ -1,82 +1,66 @@
-"""管理员 Blueprint — 业主 CRUD"""
-from flask import Blueprint, request, jsonify
-from utils.db import get_conn
+from werkzeug.exceptions import BadRequest
+from werkzeug.security import generate_password_hash
 
-admin_bp = Blueprint('admin', __name__)
+from routes import api
+from utils.db import changed, execute, required, rows, scalar
 
 
-@admin_bp.post("/api/admin/addOwner")
-def add_owner():
-    data = request.get_json()
-    conn = get_conn()
-    cur = conn.cursor()
-    cur.execute(
-        "EXEC proc_AddOwner @owner_id=?,@name=?,@password=?,@phone=?",
-        (data["ownerId"], data["name"], data["password"], data["phone"]),
+@api("/admin/<any(ownerList,searchOwner):action>", "admin")
+def owners(d, action):
+    page = d.get("page", 1, type=int)
+    term = "%" + d.get("keyword", "").strip() + "%"
+    field = d.get("field")
+    cols = (
+        [field]
+        if field in ("owner_id", "name", "phone")
+        else ["owner_id", "name", "phone"]
     )
-    conn.commit()
-    conn.close()
-    return jsonify(code=200, msg="业主添加成功")
-
-
-@admin_bp.get("/api/admin/ownerList")
-def owner_list():
-    conn = get_conn()
-    cur = conn.cursor()
-    cur.execute("EXEC proc_QueryOwner")
-    columns = [column[0] for column in cur.description]
-    res = [dict(zip(columns, row)) for row in cur.fetchall()]
-    conn.close()
-    return jsonify(code=200, data=res)
-
-
-@admin_bp.get("/api/admin/searchOwner")
-def search_owner():
-    """按关键词查询业主，支持模糊匹配"""
-    keyword = request.args.get("keyword", "").strip()
-    field = request.args.get("field", "all")  # all / owner_id / name / phone
-    conn = get_conn()
-    cur = conn.cursor()
-    cur.execute("EXEC proc_QueryOwner")
-    columns = [column[0] for column in cur.description]
-    rows = cur.fetchall()
-    conn.close()
-    res = [dict(zip(columns, row)) for row in rows]
-    if keyword:
-        kw = keyword.lower()
-        if field == "all":
-            res = [
-                r for r in res
-                if kw in str(r.get('owner_id', '')).lower()
-                or kw in str(r.get('name', '')).lower()
-                or kw in str(r.get('phone', '')).lower()
-            ]
-        else:
-            res = [r for r in res if kw in str(r.get(field, '')).lower()]
-    return jsonify(code=200, data=res)
-
-
-@admin_bp.put("/api/admin/updateOwner")
-def update_owner():
-    data = request.get_json()
-    conn = get_conn()
-    cur = conn.cursor()
-    cur.execute(
-        "EXEC proc_UpdateOwner @owner_id=?,@name=?,@phone=?,@password=?",
-        (data["ownerId"], data["name"], data["phone"], data["password"]),
+    where = " FROM owner WHERE " + " OR ".join(x + " LIKE ?" for x in cols)
+    params = [term] * len(cols)
+    return dict(
+        total=scalar("SELECT COUNT(*)" + where, *params),
+        items=rows(
+            "SELECT owner_id,name,phone"
+            + where
+            + " ORDER BY owner_id OFFSET ? ROWS FETCH NEXT 12 ROWS ONLY",
+            *params,
+            max(0, page - 1) * 12,
+        ),
     )
-    conn.commit()
-    conn.close()
-    return jsonify(code=200, msg="业主信息修改成功")
 
 
-@admin_bp.delete("/api/admin/delOwner")
-def del_owner():
-    oid = request.args.get("ownerId")
-    conn = get_conn()
-    cur = conn.cursor()
-    cur.execute("EXEC proc_DeleteOwner @owner_id=?", (oid,))
-    conn.commit()
-    conn.close()
-    return jsonify(code=200, msg="业主删除成功")
+def save(d, new):
+    pwd = d.get("password") or ""
+    if (new or pwd) and not 6 <= len(pwd.strip()) <= 100:
+        raise BadRequest("密码长度应为 6 至 100 位")
+    hashed = (
+        generate_password_hash(pwd.strip(), method="pbkdf2:sha256") if pwd else None
+    )
+    args = (
+        required(d["name"], 50),
+        required(d["phone"], 20),
+        hashed,
+        required(d["ownerId"], 20),
+    )
+    if new:
+        execute("INSERT owner(name,phone,password,owner_id) VALUES(?,?,?,?)", *args)
+    else:
+        changed(
+            "UPDATE owner SET name=?,phone=?,password=COALESCE(?,password) WHERE owner_id=?",
+            *args,
+        )
 
+
+@api("/admin/addOwner", "admin", "POST")
+def add(d):
+    save(d, True)
+
+
+@api("/admin/updateOwner", "admin", "PUT")
+def update(d):
+    save(d, False)
+
+
+@api("/admin/delOwner", "admin", "DELETE")
+def delete_owner(d):
+    changed("DELETE FROM owner WHERE owner_id=?", d["ownerId"])
